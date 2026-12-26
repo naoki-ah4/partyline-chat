@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
 import { emptyTimeline } from "../../chat/state";
@@ -39,7 +39,9 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
     const previous = shown.current;
     const first = messages[0]?.id;
     const last = messages.at(-1)?.id;
-    if (atBottom.current) toBottom();
+    // 自分の発言は、上を見ていても見せる。送れたことが分かるように。
+    const posted = last !== previous.last && messages.at(-1)?.author.id === state.me?.id;
+    if (atBottom.current || posted) toBottom();
     else {
       // 古いメッセージが上に足されたら、その分だけ動かして、見ていた場所を保つ。
       if (first !== previous.first) element.scrollTop += element.scrollHeight - previous.height;
@@ -71,7 +73,7 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
         {error && (
           <p role="alert" className={styles.note}>
             履歴を読めなかった。{explain(error)}
-            <button type="button" onClick={() => client.loadLatest(roomId)}>
+            <button type="button" onClick={() => client.retryHistory(roomId)}>
               もう一度読む
             </button>
           </p>
@@ -91,24 +93,21 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
               const previous = messages[index - 1];
               const time = sentAt(message.id);
               const newDay = !previous || !isSameDay(sentAt(previous.id), time);
-              return [
-                newDay && (
-                  <li key={`date-${message.id}`} className={styles.date}>
-                    {formatDate(time)}
-                  </li>
-                ),
-                message.author.id === SYSTEM_ID ? (
-                  <RecordMessage key={message.id} message={message} />
-                ) : (
-                  <Message
-                    key={message.id}
-                    message={message}
-                    author={participants.get(message.author.id)}
-                    meId={state.me?.id}
-                    continued={!newDay && isContinued(previous, message)}
-                  />
-                ),
-              ];
+              return (
+                <Fragment key={message.id}>
+                  {newDay && <li className={styles.date}>{formatDate(time)}</li>}
+                  {message.author.id === SYSTEM_ID ? (
+                    <RecordMessage message={message} />
+                  ) : (
+                    <Message
+                      message={message}
+                      author={participants.get(message.author.id)}
+                      meId={state.me?.id}
+                      continued={!newDay && isContinued(previous, message)}
+                    />
+                  )}
+                </Fragment>
+              );
             })}
           </ol>
         )}

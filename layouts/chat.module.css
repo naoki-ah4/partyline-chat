@@ -6,6 +6,7 @@
 
 .side {
   min-height: 0;
+  outline: none;
   background: var(--side);
   border-right: 1px solid var(--rule);
 }
@@ -41,6 +42,8 @@
   .sideOpen {
     visibility: visible;
     transform: none;
+    /* 開くときは、すぐに表示へ切り替える。遅れると、フォーカスを移せない。 */
+    transition: transform 0.16s ease-out;
   }
 
   .backdrop {
@@ -55,7 +58,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .side {
+  .side,
+  .sideOpen {
     transition: none;
   }
 }

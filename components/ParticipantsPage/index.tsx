@@ -15,6 +15,8 @@ export const ParticipantsPage = () => {
   usePath("/participants");
   const { state, self, isAdmin } = useChat();
   const [openId, setOpenId] = useState<string | null>(null);
+  /** 発行したばかりのトークン。二度と見られないので、別の参加者を開いても、閉じるまで残す。 */
+  const [issued, setIssued] = useState<Record<string, string | undefined>>({});
   const participants = state.participants ?? [];
   const canEdit = (participant: ParticipantView) => isAdmin || participant.id === self?.id;
 
@@ -53,7 +55,13 @@ export const ParticipantsPage = () => {
                 </button>
               )}
             </div>
-            {openId === participant.id && <ParticipantEditor participant={participant} />}
+            {openId === participant.id && (
+              <ParticipantEditor
+                participant={participant}
+                issuedToken={issued[participant.id]}
+                onIssue={(token) => setIssued((current) => ({ ...current, [participant.id]: token }))}
+              />
+            )}
           </li>
         ))}
     </ul>

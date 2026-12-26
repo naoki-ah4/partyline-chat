@@ -7,6 +7,7 @@ const MESSAGES: Record<Reason, string> = {
   not_found: "対象が見つからない。消えたか、変わった可能性がある。",
   conflict: "すでに使われているか、今の状態ではできない。",
   internal: "サーバーで問題が起きた。少し待ってからやり直す。",
+  not_connected: "まだ繋がっていないので、送っていない。",
   disconnected: "サーバーと通信できなかった。届いたかどうかは分からない。",
 };
 

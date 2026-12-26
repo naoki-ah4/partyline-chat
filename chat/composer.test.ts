@@ -10,12 +10,13 @@ const values = (text: string) => complete(text, text.length, members)?.suggestio
 test("コマンドは、それだけが書かれているときに解釈する", () => {
   expect(parseCommand("/stop")).toMatchObject({ command: { type: "pause" }, malformed: false });
   expect(parseCommand(" /Resume \n")).toMatchObject({ command: { type: "resume" }, malformed: false });
-  expect(parseCommand("/stop 全部")).toMatchObject({ malformed: true });
+  for (const body of ["/stop 全部", "/stop全部", "/stop。", "/stop!"]) expect(parseCommand(body)).toMatchObject({ malformed: true });
 });
 
 test("知らないコマンドやパスは、ただの本文にする", () => {
   expect(parseCommand("/usr/bin を見て")).toBeNull();
   expect(parseCommand("/stopwatch")).toBeNull();
+  expect(parseCommand("/stop/x")).toBeNull();
   expect(parseCommand("止めて /stop")).toBeNull();
 });
 

@@ -59,10 +59,11 @@ export const setMember = (db: Db, actor: Participant, { roomId, participantId, m
 /**
  * ルームの一覧。admin にはすべて、それ以外には参加しているルームだけを返す。
  * 直下の `paused` は非常停止。各ルームの `paused` は、そのルームだけの停止を表す。
+ * `joinedAfter` は、自分が参加した(無効化を解かれた)時点で最新だったメッセージの ID。これが変わったら、その前の分は続けて届いていない。
  */
 export const listRooms = (db: Db, actor: Participant) => {
   const memberships = db.select().from(schema.roomMembers).all();
-  const joined = memberships.filter((row) => row.participantId === actor.id).map((row) => row.roomId);
+  const own = new Map(memberships.filter((row) => row.participantId === actor.id).map((row) => [row.roomId, row]));
   const rooms =
     actor.role === "admin"
       ? db.select().from(schema.rooms).all()
@@ -75,7 +76,8 @@ export const listRooms = (db: Db, actor: Participant) => {
       name: room.name,
       paused: room.pausedAt !== null,
       archived: room.archivedAt !== null,
-      joined: joined.includes(room.id),
+      joined: own.has(room.id),
+      joinedAfter: own.get(room.id)?.joinedAfterId ?? null,
       members: memberships.filter((row) => row.roomId === room.id).map((row) => row.participantId),
     })),
   });

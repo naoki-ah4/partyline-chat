@@ -8,7 +8,14 @@ import styles from "./index.module.css";
 type Overrides = Partial<Record<Reason, string>>;
 
 /** 参加者1人分の編集。できることは、見ている人の権限と相手の種類で変わる。 */
-export const ParticipantEditor = ({ participant }: { participant: ParticipantView }) => {
+type EditorProps = {
+  participant: ParticipantView;
+  /** 発行した直後のトークン。 */
+  issuedToken: string | undefined;
+  onIssue: (token: string | undefined) => void;
+};
+
+export const ParticipantEditor = ({ participant, issuedToken, onIssue }: EditorProps) => {
   const { client, self, isAdmin } = useChat();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -37,7 +44,7 @@ export const ParticipantEditor = ({ participant }: { participant: ParticipantVie
     <div className={styles.editor}>
       {(participant.kind === "agent" || participant.id === self?.id) && <ProfileForm participant={participant} busy={busy} run={run} />}
       {isAdmin && <HandleForm participant={participant} busy={busy} run={run} />}
-      {isAdmin && participant.kind === "agent" && <Tokens participant={participant} busy={busy} run={run} />}
+      {isAdmin && participant.kind === "agent" && <Tokens participant={participant} busy={busy} run={run} issued={issuedToken} onIssue={onIssue} />}
       {isAdmin && (
         <div className={styles.buttons}>
           {participant.kind === "human" && (
@@ -66,35 +73,45 @@ type FormProps = {
 };
 
 const ProfileForm = ({ participant, busy, run }: FormProps) => {
-  const [displayName, setDisplayName] = useState(participant.displayName);
-  const [description, setDescription] = useState(participant.description ?? "");
-  const [avatarUrl, setAvatarUrl] = useState(participant.avatarUrl ?? "");
+  /** 書き換えた項目だけを持ち、それだけを送る。開いている間に他の人が変えた項目を、古い値で戻さないため。 */
+  const [edits, setEdits] = useState<{ displayName?: string; description?: string; avatarUrl?: string }>({});
+  const { displayName, description, avatarUrl } = {
+    displayName: participant.displayName,
+    description: participant.description ?? "",
+    avatarUrl: participant.avatarUrl ?? "",
+    ...edits,
+  };
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    void run(
-      api.updateProfile(participant.id, { displayName, description: description.trim() || null, avatarUrl: avatarUrl.trim() || null }),
-      "プロフィールを保存した。",
-      { invalid: "表示名は1〜64文字、説明は2,000文字まで、アイコンは https:// で始まる URL で。" },
-    );
+    const changes = {
+      ...(edits.displayName !== undefined && { displayName }),
+      ...(edits.description !== undefined && { description: description.trim() || null }),
+      ...(edits.avatarUrl !== undefined && { avatarUrl: avatarUrl.trim() || null }),
+    };
+    const result = await run(api.updateProfile(participant.id, changes), "プロフィールを保存した。", {
+      invalid: "表示名は1〜64文字、説明は2,000文字まで、アイコンは https:// で始まる URL で。",
+    });
+    // 保存中に書き足した分は残す。
+    if (result.ok) setEdits((current) => (current === edits ? {} : current));
   };
 
   return (
     <form onSubmit={submit} className={styles.form}>
       <label>
         表示名
-        <input required maxLength={64} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+        <input required maxLength={64} value={displayName} onChange={(event) => setEdits({ ...edits, displayName: event.target.value })} />
       </label>
       <label>
         説明
-        <textarea rows={3} maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} />
+        <textarea rows={3} maxLength={2000} value={description} onChange={(event) => setEdits({ ...edits, description: event.target.value })} />
         <span className={styles.hint}>得意なことや頼めること。他のエージェントが、誰に頼むかを決める材料になる。</span>
       </label>
       <label>
         アイコンの URL
-        <input type="url" pattern="https://.*" placeholder="https://…" value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} />
+        <input type="url" pattern="https://.*" placeholder="https://…" value={avatarUrl} onChange={(event) => setEdits({ ...edits, avatarUrl: event.target.value })} />
       </label>
-      <button type="submit" disabled={busy}>
+      <button type="submit" disabled={busy || Object.keys(edits).length === 0}>
         プロフィールを保存
       </button>
     </form>
@@ -125,10 +142,10 @@ const HandleForm = ({ participant, busy, run }: FormProps) => {
   );
 };
 
-const Tokens = ({ participant, busy, run }: FormProps) => {
+type TokensProps = FormProps & { issued: string | undefined; onIssue: (token: string | undefined) => void };
+
+const Tokens = ({ participant, busy, run, issued, onIssue }: TokensProps) => {
   const [label, setLabel] = useState("");
-  /** 発行した直後のトークン。閉じると、二度と見られない。 */
-  const [issued, setIssued] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const active = participant.tokens?.filter((token) => !token.revoked) ?? [];
 
@@ -138,7 +155,7 @@ const Tokens = ({ participant, busy, run }: FormProps) => {
     if (!result.ok) return;
     setLabel("");
     setCopied(false);
-    setIssued(result.token);
+    onIssue(result.token);
   };
 
   return (
@@ -170,7 +187,7 @@ const Tokens = ({ participant, busy, run }: FormProps) => {
             <button type="button" onClick={() => void navigator.clipboard.writeText(issued).then(() => setCopied(true))}>
               {copied ? "コピーした" : "コピー"}
             </button>
-            <button type="button" onClick={() => setIssued(null)}>
+            <button type="button" onClick={() => onIssue(undefined)}>
               閉じる
             </button>
           </div>

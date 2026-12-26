@@ -10,10 +10,10 @@ export type Command = (typeof COMMANDS)[number];
 
 /**
  * 本文がコマンドなら返す。
- * 余分な文字が続くときは `malformed`。止めたつもりの人の `/stop 全部` を、ただの文字として投稿しないため。
+ * 余分な文字が続くときは `malformed`。止めたつもりの人の `/stop 全部` や `/stop全部` を、ただの文字として投稿しないため。
  */
 export const parseCommand = (body: string): { command: Command; malformed: boolean } | null => {
-  const [, name, rest] = /^\s*\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(body) ?? [];
+  const [, name, rest] = /^\s*\/([a-z]+)(?![a-z0-9_/-])([\s\S]*)$/i.exec(body) ?? [];
   const command = COMMANDS.find((candidate) => candidate.name === name?.toLowerCase());
   return command ? { command, malformed: Boolean(rest?.trim()) } : null;
 };

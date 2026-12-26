@@ -13,9 +13,17 @@
 .field {
   flex: 1;
   max-height: 40dvh;
+  field-sizing: content;
   padding: 7px 12px;
   resize: none;
   line-height: 1.55;
+}
+
+/* 中身に合わせて伸びないブラウザでは、数行分をはじめから取る。 */
+@supports not (field-sizing: content) {
+  .field {
+    min-height: 5.5em;
+  }
 }
 
 .send {

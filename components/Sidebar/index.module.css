@@ -11,6 +11,8 @@
 }
 
 .scroll {
+  /* 読み上げ用に隠した文字を、この中に収める。 */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

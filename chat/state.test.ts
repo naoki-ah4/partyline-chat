@@ -11,7 +11,7 @@ const message = (id: string, { roomId = "r1", author = "a1" } = {}): MessageView
   body: id,
   mentions: [],
 });
-const room = (id: string, joined = true): Room => ({ id, name: id, paused: false, archived: false, joined, members: [] });
+const room = (id: string, joined = true): Room => ({ id, name: id, paused: false, archived: false, joined, joinedAfter: null, members: [] });
 const ids = (state: ChatState, roomId = "r1") => state.timelines[roomId]?.messages.map(({ id }) => id);
 
 test("重なって届いたメッセージは1つにまとめ、ID 順に並べる", () => {
@@ -54,4 +54,12 @@ test("参加していないルームのメッセージは捨てる", () => {
   expect(Object.keys(state.timelines)).toEqual(["r1"]);
   expect(state.unread).toEqual({ r1: 1 });
   expect(state.paused).toBe(true);
+});
+
+test("外れてから参加し直したルームは、抜けた分があるので読み直す", () => {
+  let state = receiveRooms(initialState, { rooms: [room("r1")], paused: false });
+  state = receiveHistory(state, "r1", [message("1")], 50);
+  expect(ids(receiveRooms(state, { rooms: [room("r1")], paused: false }))).toEqual(["1"]);
+  state = receiveRooms(state, { rooms: [{ ...room("r1"), joinedAfter: "2" }], paused: false });
+  expect(state.timelines.r1).toBeUndefined();
 });

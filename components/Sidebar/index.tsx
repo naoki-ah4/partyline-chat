@@ -1,8 +1,9 @@
 import { Link, navigate } from "crossbuck/client";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "../../chat/api";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
+import { isComposing } from "../../chat/ime";
 import type { Room } from "../../chat/types";
 import styles from "./index.module.css";
 
@@ -110,8 +111,15 @@ const CreateRoomForm = ({ onClose, onCreated }: { onClose: () => void; onCreated
     onCreated(result.room.id);
   };
 
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    // 変換の取り消しでは閉じない。開いている一覧も、一緒には閉じない。
+    event.stopPropagation();
+    if (!isComposing(event)) onClose();
+  };
+
   return (
-    <form onSubmit={submit} className={styles.form} onKeyDown={(event) => event.key === "Escape" && onClose()}>
+    <form onSubmit={submit} className={styles.form} onKeyDown={onKeyDown}>
       <input aria-label="ルームの名前" placeholder="ルームの名前" autoFocus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
       {error && (
         <p role="alert" className={styles.error}>

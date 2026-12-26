@@ -142,10 +142,10 @@ export const createConnection = ({ open, diagnose, onStatus, onHello, onMessage 
       if (!socket) connect();
       else if (caughtUp) ping();
     },
-    /** フレームを送って返事を待つ。返事の前に切れたら `disconnected` になり、届いたかどうかは分からない。 */
+    /** フレームを送って返事を待つ。繋がっていなければ、送らずに `not_connected` を返す。 */
     request<T extends object>(frame: { type: string } & Record<string, unknown>): Promise<Outcome<T>> {
       const ws = socket;
-      if (!ws || !caughtUp) return Promise.resolve({ ok: false, error: "disconnected" });
+      if (!ws || !caughtUp) return Promise.resolve({ ok: false, error: "not_connected" });
       const id = ++nextFrameId;
       return new Promise((resolve) => {
         pending.set(id, resolve);

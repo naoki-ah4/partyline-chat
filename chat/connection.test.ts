@@ -110,7 +110,7 @@ test("ログイン切れや無効化なら、繋ぎ直しをやめる", async ()
 test("返事は、送ったフレームの id で対応づける", async () => {
   const { connection, sockets, caughtUp } = setup();
   connection.start();
-  expect(await connection.request({ type: "post" })).toEqual({ ok: false, error: "disconnected" });
+  expect(await connection.request({ type: "post" })).toEqual({ ok: false, error: "not_connected" });
   caughtUp("05");
   const first = connection.request({ type: "post" });
   const second = connection.request({ type: "history" });

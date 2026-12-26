@@ -20,7 +20,14 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
 
   useEffect(() => (joined ? client.openRoom(roomId) : undefined), [client, roomId, joined]);
 
-  if (!state.rooms) return <PageHeader title="" />;
+  if (!state.rooms) {
+    return (
+      <>
+        <PageHeader title="" />
+        <p className={styles.message}>読み込んでいる…</p>
+      </>
+    );
+  }
   if (!room) {
     return (
       <>

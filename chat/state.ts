@@ -15,6 +15,9 @@ export type Timeline = {
   error: Reason | null;
 };
 
+export type Notice = { kind: "error" | "info"; text: string };
+export type ComposerState = { text: string; sending: boolean; notice: Notice | null };
+
 export type ChatState = {
   status: Status;
   me: Me | null;
@@ -24,6 +27,10 @@ export type ChatState = {
   /** 非常停止中か。 */
   paused: boolean;
   timelines: Record<string, Timeline>;
+  /** 入力欄。返事を待つ間にルームを移っても、戻ったときに続きから始められるよう、画面の部品ではなくここで持つ。 */
+  composers: Record<string, ComposerState>;
+  /** ログインが切れているか。WebSocket は、ログインが切れても繋がったままのことがある。 */
+  signedOut: boolean;
   /** この画面を開いてから届いて、まだ見ていない件数。 */
   unread: Record<string, number>;
 };
@@ -35,10 +42,19 @@ export const initialState: ChatState = {
   participants: null,
   paused: false,
   timelines: {},
+  composers: {},
+  signedOut: false,
   unread: {},
 };
 
 export const emptyTimeline: Timeline = { messages: [], loaded: false, hasOlder: false, error: null };
+
+export const emptyComposer: ComposerState = { text: "", sending: false, notice: null };
+
+export const changeComposer = (state: ChatState, roomId: string, change: Partial<ComposerState>): ChatState => ({
+  ...state,
+  composers: { ...state.composers, [roomId]: { ...(state.composers[roomId] ?? emptyComposer), ...change } },
+});
 
 /** ID で重複を除き、ID 順に並べる。追いつきと履歴では、同じメッセージが重なって届く。 */
 export const mergeMessages = (current: MessageView[], incoming: MessageView[]) => {
@@ -82,9 +98,20 @@ export const markSeen = (state: ChatState, roomId: string): ChatState => {
   return { ...state, unread };
 };
 
-/** ルームの一覧を差し替える。参加していないルームのメッセージは捨てる。外れていた間の分が抜けたまま残らないように。 */
+/**
+ * ルームの一覧を差し替える。
+ * 参加していないルームと、参加し直したルームのメッセージは捨てる。外れていた間の分が、抜けたまま残らないように。
+ */
 export const receiveRooms = (state: ChatState, { rooms, paused }: { rooms: Room[]; paused: boolean }): ChatState => {
-  const joined = new Set(rooms.filter((room) => room.joined).map((room) => room.id));
-  const keep = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([roomId]) => joined.has(roomId)));
+  const previous = new Map(state.rooms?.map((room) => [room.id, room]));
+  const continuing = new Set(
+    rooms
+      .filter((room) => {
+        const before = previous.get(room.id);
+        return room.joined && (!before?.joined || before.joinedAfter === room.joinedAfter);
+      })
+      .map((room) => room.id),
+  );
+  const keep = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([roomId]) => continuing.has(roomId)));
   return { ...state, rooms, paused, timelines: keep(state.timelines), unread: keep(state.unread) };
 };

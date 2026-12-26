@@ -12,5 +12,11 @@ export default new Hono<{ Bindings: Env }>()
   // ここから下は、すべて Cloudflare Access の JWT を要求する。
   .use(requireAccess)
   .route("/human", human)
+  // 画面を他のサイトの中に埋め込ませない。見えない画面の上で、停止や再開を押させられないように。
+  .use(async (c, next) => {
+    await next();
+    c.header("Content-Security-Policy", "frame-ancestors 'none'");
+    c.header("X-Frame-Options", "DENY");
+  })
   .route("/", createApp(pages, { root, document: Document }))
   .onError(respondError);

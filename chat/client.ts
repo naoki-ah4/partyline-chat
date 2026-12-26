@@ -1,10 +1,12 @@
 import { SYSTEM_ID } from "../db/ids";
 import { api, diagnose } from "./api";
 import { createConnection } from "./connection";
-import { emptyTimeline, failHistory, initialState, markSeen, receiveHistory, receiveMessage, receiveRooms, type ChatState } from "./state";
+import { changeComposer, emptyTimeline, failHistory, initialState, markSeen, receiveHistory, receiveMessage, receiveRooms, type ChatState, type ComposerState } from "./state";
 import type { HistoryResult, PostResult } from "./types";
 
 const HISTORY_LIMIT = 50;
+const REFRESH_RETRY_MIN_MS = 1_000;
+const REFRESH_RETRY_MAX_MS = 30_000;
 
 /** 画面全体で1つ持つ、チャットの状態と操作。React からは `useSyncExternalStore` で読む。 */
 export const createChatClient = () => {
@@ -15,8 +17,8 @@ export const createChatClient = () => {
   const loading = new Set<string>();
   let refreshing: Promise<void> | null = null;
   let refreshAgain = false;
-  /** ルームごとの書きかけの本文。ルームを移っても消えないようにする。 */
-  const drafts = new Map<string, string>();
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let refreshFailures = 0;
 
   const update = (next: ChatState) => {
     if (next === state) return;
@@ -36,9 +38,9 @@ export const createChatClient = () => {
     onHello: (me) => update({ ...state, me }),
     onMessage(message) {
       update(receiveMessage(state, message, message.roomId === current && document.visibilityState === "visible"));
-      // 停止や再開は `system` の記録として届く。知らないルームや参加者は、一覧を取ったあとに増えたもの。
+      // 停止や再開は `system` の記録として届く。参加していないはずのルームや知らない参加者は、一覧を取ったあとに変わったもの。
       const known =
-        state.rooms?.some((room) => room.id === message.roomId) && state.participants?.some(({ id }) => id === message.author.id);
+        state.rooms?.some((room) => room.id === message.roomId && room.joined) && state.participants?.some(({ id }) => id === message.author.id);
       if (message.author.id === SYSTEM_ID || !known) void refresh();
     },
   });
@@ -49,6 +51,7 @@ export const createChatClient = () => {
       refreshAgain = true;
       return refreshing;
     }
+    clearTimeout(refreshTimer);
     refreshing = (async () => {
       do {
         refreshAgain = false;
@@ -56,9 +59,17 @@ export const createChatClient = () => {
         let next = state;
         if (rooms.ok) next = receiveRooms(next, rooms);
         if (participants.ok) next = { ...next, participants: participants.participants };
-        update(next);
+        const errors = [rooms, participants].flatMap((result) => (result.ok ? [] : [result.error]));
+        update({ ...next, signedOut: errors.includes("unauthenticated") });
+        refreshFailures = errors.length > 0 ? refreshFailures + 1 : 0;
       } while (refreshAgain);
       refreshing = null;
+      if (state.status !== "online") return;
+      // 参加し直したルームは、読み直すために捨てられている。
+      if (current && state.rooms?.some((room) => room.id === current && room.joined)) void loadLatest(current);
+      if (refreshFailures > 0 && !state.signedOut) {
+        refreshTimer = setTimeout(refresh, Math.min(REFRESH_RETRY_MAX_MS, REFRESH_RETRY_MIN_MS * 2 ** (refreshFailures - 1)));
+      }
     })();
     return refreshing;
   };
@@ -70,7 +81,7 @@ export const createChatClient = () => {
     loading.delete(roomId);
     if (result.ok) update(receiveHistory(state, roomId, result.messages, HISTORY_LIMIT));
     // 切れただけなら、繋ぎ直したときに取り直す。
-    else if (result.error !== "disconnected") update(failHistory(state, roomId, result.error));
+    else if (result.error !== "disconnected" && result.error !== "not_connected") update(failHistory(state, roomId, result.error));
   };
 
   const loadLatest = async (roomId: string) => {
@@ -97,6 +108,7 @@ export const createChatClient = () => {
       window.addEventListener("online", connection.wake);
       return () => {
         connection.stop();
+        clearTimeout(refreshTimer);
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("online", connection.wake);
       };
@@ -111,12 +123,15 @@ export const createChatClient = () => {
         if (current === roomId) current = null;
       };
     },
-    loadLatest,
+    /** 履歴の取得に失敗したあとに、もう一度取る。 */
+    retryHistory(roomId: string) {
+      return state.timelines[roomId]?.loaded ? this.loadOlder(roomId) : loadLatest(roomId);
+    },
     loadOlder(roomId: string) {
       const { messages, hasOlder } = state.timelines[roomId] ?? emptyTimeline;
       return hasOlder ? loadHistory(roomId, messages[0]?.id) : Promise.resolve();
     },
-    drafts,
+    changeComposer: (roomId: string, change: Partial<ComposerState>) => update(changeComposer(state, roomId, change)),
     post: (roomId: string, body: string) => connection.request<PostResult>({ type: "post", roomId, body }),
     /** 停止と再開。roomId が null なら全ルーム。結果は `system` の記録が届いて画面に反映されるが、ルームが1つもなければ記録もないので、ここでも取り直す。 */
     async control(type: "pause" | "resume" | "refill", roomId: string | null) {

@@ -3,12 +3,16 @@ import type { InferInput } from "valibot";
 import type { Diagnosis } from "./connection";
 import type { Outcome, ParticipantView, Room, Rooms } from "./types";
 
+/** 返事のない通信をいつまでも待つと、繋ぎ直しや一覧の取り直しが止まってしまう。 */
+const TIMEOUT_MS = 10_000;
+
 const request = async <T extends object>(method: string, path: string, body?: object): Promise<Outcome<T>> => {
   try {
     const response = await fetch(`/human/api${path}`, {
       method,
       // ログインが切れていると、Access が別のドメインのログイン画面へ転送する。追いかけずに、切れたと判断する。
       redirect: "manual",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
     if (response.type === "opaqueredirect") return { ok: false, error: "unauthenticated" };

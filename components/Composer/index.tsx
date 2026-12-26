@@ -1,44 +1,30 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { applySuggestion, complete, parseCommand } from "../../chat/composer";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
+import { isComposing } from "../../chat/ime";
+import { emptyComposer, type ComposerState, type Notice } from "../../chat/state";
 import type { ParticipantView } from "../../chat/types";
 import { BODY_MAX_LENGTH } from "../../messages/limits";
 import styles from "./index.module.css";
-
-type Notice = { kind: "error" | "info"; text: string };
 
 /** 入力欄。`@` で宛先、`/` でコマンドを補完する。 */
 export const Composer = ({ roomId, members }: { roomId: string; members: ParticipantView[] }) => {
   const { client, state } = useChat();
   const listId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(() => client.drafts.get(roomId) ?? "");
+  const { text, sending, notice } = state.composers[roomId] ?? emptyComposer;
   const [caret, setCaret] = useState(0);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  /** 補完で本文を書き換えたあとに、カーソルを置く位置。 */
-  const nextCaret = useRef<number | null>(null);
 
   const mentionable = members.filter((member) => !member.disabled && member.id !== state.me?.id);
   const completion = dismissed || sending ? null : complete(text, caret, mentionable);
   const active = completion && Math.min(selected, completion.suggestions.length - 1);
 
-  useLayoutEffect(() => {
-    const element = field.current!;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight + 2}px`;
-    if (nextCaret.current !== null) {
-      element.setSelectionRange(nextCaret.current, nextCaret.current);
-      nextCaret.current = null;
-    }
-  }, [text]);
-
   const write = (value: string, position: number) => {
-    client.drafts.set(roomId, value);
-    setText(value);
+    client.changeComposer(roomId, { text: value });
     setCaret(position);
     setSelected(0);
     setDismissed(false);
@@ -46,10 +32,13 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
 
   const choose = (index: number) => {
     const next = applySuggestion(text, caret, completion!.start, completion!.suggestions[index]!.value);
-    nextCaret.current = next.caret;
-    write(next.text, next.caret);
+    // カーソルを置けるのは、書き換えた本文が入力欄に入ってから。
+    flushSync(() => write(next.text, next.caret));
     field.current!.focus();
+    field.current!.setSelectionRange(next.caret, next.caret);
   };
+
+  const setNotice = (next: Notice) => client.changeComposer(roomId, { notice: next });
 
   const submit = async () => {
     if (sending || text.trim() === "") return;
@@ -63,40 +52,34 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
       return;
     }
 
-    setSending(true);
-    setNotice(null);
-    const failure = parsed ? await runCommand(parsed.command.type) : await send();
-    setSending(false);
-    if (failure) setNotice(failure);
+    // 返事を待つ間に別のルームへ移ると、この部品は消える。結果は client に書いておく。
+    client.changeComposer(roomId, { sending: true, notice: null });
+    const outcome = parsed ? await runCommand(parsed.command.type) : await send();
+    client.changeComposer(roomId, { sending: false, ...outcome });
   };
 
-  const runCommand = async (type: "pause" | "resume" | "refill"): Promise<Notice | null> => {
+  const runCommand = async (type: "pause" | "resume" | "refill"): Promise<Partial<ComposerState>> => {
     const result = await client.control(type, roomId);
-    if (!result.ok) return { kind: "error", text: explain(result.error) };
-    write("", 0);
-    return null;
+    return result.ok ? { text: "" } : { notice: { kind: "error", text: explain(result.error) } };
   };
 
-  const send = async (): Promise<Notice | null> => {
+  const send = async (): Promise<Partial<ComposerState>> => {
     const result = await client.post(roomId, text);
     if (!result.ok) {
-      return {
-        kind: "error",
-        text: explain(result.error, {
-          forbidden: "このルームには書き込めない。",
-          disconnected: "送れたか分からない。繋がったら、会話に出ているかを確かめてから送り直す。",
-        }),
-      };
+      const text = explain(result.error, {
+        forbidden: "このルームには書き込めない。",
+        disconnected: "送れたか分からない。繋がったら、会話に出ているかを確かめてから送り直す。",
+      });
+      return { notice: { kind: "error", text } };
     }
-    write("", 0);
-    return result.unresolved.length > 0
-      ? { kind: "info", text: `届かなかった宛先: ${result.unresolved.map((name) => `@${name}`).join(" ")}(このルームにいない名前)` }
-      : null;
+    const unresolved = result.unresolved.map((name) => `@${name}`).join(" ");
+    return { text: "", notice: unresolved ? { kind: "info", text: `届かなかった宛先: ${unresolved}(このルームにいない名前)` } : null };
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    // 日本語の変換を確定する Enter では送らない。Safari は isComposing が先に false になるので、keyCode も見る。
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isComposing(event)) return;
+    // 画面のキーボードでは Shift+Enter が打てないので、Enter は改行にする。
+    const sends = event.key === "Enter" && !event.shiftKey && !matchMedia("(pointer: coarse)").matches;
 
     if (completion && active !== null) {
       const count = completion.suggestions.length;
@@ -104,13 +87,12 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
       else if (event.key === "ArrowUp") setSelected((active + count - 1) % count);
       else if (event.key === "Escape") setDismissed(true);
       else if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !isTyped(active))) choose(active);
-      else if (event.key === "Enter" && !event.shiftKey) void submit();
+      else if (sends) void submit();
       else return;
       event.preventDefault();
       return;
     }
-    // 画面のキーボードでは Shift+Enter が打てないので、Enter は改行にする。
-    if (event.key === "Enter" && !event.shiftKey && !matchMedia("(pointer: coarse)").matches) {
+    if (sends) {
       event.preventDefault();
       void submit();
     }

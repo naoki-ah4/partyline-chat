@@ -49,6 +49,12 @@
   background: none;
 }
 
+.markdown .plain {
+  max-height: 50vh;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .markdown blockquote {
   padding-left: 12px;
   border-left: 2px solid var(--rule);

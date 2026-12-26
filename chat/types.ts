@@ -14,7 +14,9 @@ export type Me = Extract<ServerFrame, { type: "hello" }>["participant"];
 export type PostResult = ResultOf<"post">;
 export type HistoryResult = ResultOf<"history">;
 
-/** 返事を受け取れなかった失敗。操作が届いたかどうかは分からない。 */
-export type Disconnected = { ok: false; error: "disconnected" };
-export type Reason = Failure["error"] | Disconnected["error"];
+/**
+ * サーバーに届く前後の失敗。
+ * `not_connected` は、繋がっていないので送らなかった。`disconnected` は、返事を受け取れず、届いたかどうか分からない。
+ */
+export type Reason = Failure["error"] | "not_connected" | "disconnected";
 export type Outcome<T extends object = object> = (T & { ok: true }) | { ok: false; error: Reason };
