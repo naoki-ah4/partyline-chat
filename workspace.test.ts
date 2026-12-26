@@ -1,16 +1,11 @@
-import { env } from "cloudflare:workers";
-import { runInDurableObject } from "cloudflare:test";
 import { expect, test } from "vitest";
 import { SYSTEM_ID } from "./db/system";
-import { getWorkspace } from "./workspace";
+import { createWorkspace } from "./test/workspace";
 
 test("起動するとすべてのテーブルができる", async () => {
-  const tables = await runInDurableObject(getWorkspace(env), (_instance, state) =>
-    state.storage.sql
-      .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
-      .toArray()
-      .map((row) => row.name),
-  );
+  const { sql } = createWorkspace();
+
+  const tables = (await sql("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")).map((row) => row.name);
 
   expect(tables).toEqual(
     expect.arrayContaining([
@@ -28,14 +23,12 @@ test("起動するとすべてのテーブルができる", async () => {
 });
 
 test("起動するとサーバー自身を表す参加者が1つだけある", async () => {
-  const rows = await runInDurableObject(getWorkspace(env), (_instance, state) =>
-    state.storage.sql
-      .exec(
-        `SELECT p.id, p.kind, p.role, p.handle, p.access_sub, p.email, f.display_name
-         FROM participants p JOIN profiles f ON f.participant_id = p.id
-         WHERE p.kind = 'system'`,
-      )
-      .toArray(),
+  const { sql } = createWorkspace();
+
+  const rows = await sql(
+    `SELECT p.id, p.kind, p.role, p.handle, p.access_sub, p.email, f.display_name
+     FROM participants p JOIN profiles f ON f.participant_id = p.id
+     WHERE p.kind = 'system'`,
   );
 
   expect(rows).toEqual([
@@ -52,17 +45,11 @@ test("起動するとサーバー自身を表す参加者が1つだけある", a
 });
 
 test("admin になれるのは人間だけ", async () => {
+  const { sql } = createWorkspace();
   const insertAdmin = (kind: string) =>
-    runInDurableObject(getWorkspace(env), (_instance, state) => {
-      state.storage.sql.exec(
-        "INSERT INTO participants (id, kind, role, handle) VALUES (?, ?, 'admin', ?)",
-        `id-${kind}`,
-        kind,
-        `handle-${kind}`,
-      );
-    });
+    sql("INSERT INTO participants (id, kind, role, handle) VALUES (?, ?, 'admin', ?)", `id-${kind}`, kind, `handle-${kind}`);
 
   await expect(insertAdmin("agent")).rejects.toThrow(/CHECK constraint failed/);
   await expect(insertAdmin("system")).rejects.toThrow(/CHECK constraint failed/);
-  await expect(insertAdmin("human")).resolves.toBeUndefined();
+  await expect(insertAdmin("human")).resolves.toEqual([]);
 });
