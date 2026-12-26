@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context, type Next } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as v from "valibot";
 import { credentialFromAccess } from "../auth/access";
@@ -21,6 +21,12 @@ export type HumanEnv = { Bindings: Env; Variables: { credential: Credential; par
  * 初めて来た人は、ここで参加者として作られる。
  */
 export const requireAccess = createMiddleware<HumanEnv>(async (c, next) => {
+  // 手元の開発サーバーには Access がないので、設定したメールアドレスの人として通す。ビルドでは空文字になり、この分岐は残らない。
+  if (__DEV_ACCESS_EMAIL__) {
+    const email = __DEV_ACCESS_EMAIL__.toLowerCase();
+    return enter(c, next, { kind: "access", sub: `dev:${email}`, email });
+  }
+
   const { ACCESS_TEAM_DOMAIN: teamDomain, ACCESS_AUD: aud } = c.env;
   // 設定がないときに素通しにならないよう、先に止める。
   if (!teamDomain || !aud) {
@@ -30,14 +36,18 @@ export const requireAccess = createMiddleware<HumanEnv>(async (c, next) => {
 
   const credential = await credentialFromAccess(c.req.raw, { teamDomain, aud });
   if (!credential) return respond(c, fail("unauthenticated"));
+  return enter(c, next, credential);
+});
 
+/** 身元が決まったあとの処理。無効化された参加者は通さない。 */
+const enter = async (c: Context<HumanEnv>, next: Next, credential: Credential) => {
   const participant = await getWorkspace(c.env).whoami(credential);
   if (!participant) return respond(c, fail("forbidden"));
 
   c.set("credential", credential);
   c.set("participant", participant);
   await next();
-});
+};
 
 /**
  * 状態を変えるリクエストは、同じオリジンの画面から来たものだけを通す。

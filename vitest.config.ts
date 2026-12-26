@@ -5,5 +5,6 @@ import { defineConfig } from "vitest/config";
 Object.assign(process.env, { ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com", ACCESS_AUD: "aud-tag" });
 
 export default defineConfig({
+  define: { __DEV_ACCESS_EMAIL__: JSON.stringify("") },
   plugins: [cloudflareTest({ main: "./test/worker.ts", wrangler: { configPath: "./wrangler.jsonc" } })],
 });
