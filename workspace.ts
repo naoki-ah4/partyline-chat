@@ -8,6 +8,7 @@ import migrations from "./db/migrations";
 import { resolveParticipant, type Participant } from "./db/participants";
 import * as schema from "./db/schema";
 import { ensureSystemParticipant } from "./db/system";
+import { history, post, type HistoryInput, type PostInput } from "./messages/messages";
 import { fail, type Failure } from "./result";
 import { createRoom, setMember, type CreateRoomInput, type SetMemberInput } from "./rooms/rooms";
 import type { InferOutput } from "valibot";
@@ -31,6 +32,14 @@ export class Workspace extends DurableObject<Env> {
   /** Credential が指す参加者を返す。認証できなければ null。 */
   whoami(credential: Credential) {
     return resolveParticipant(this.db, credential, this.nextId);
+  }
+
+  post(credential: Credential, input: InferOutput<typeof PostInput>) {
+    return this.as(credential, (author) => post(this.db, author, input, this.nextId));
+  }
+
+  history(credential: Credential, input: InferOutput<typeof HistoryInput>) {
+    return this.as(credential, (reader) => history(this.db, reader, input));
   }
 
   createRoom(credential: Credential, input: InferOutput<typeof CreateRoomInput>) {
