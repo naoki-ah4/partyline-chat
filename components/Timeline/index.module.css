@@ -1,0 +1,81 @@
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.scroller {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 上に足したときの位置は、自分で合わせる。 */
+  overflow-anchor: none;
+}
+
+.scroller:focus-visible {
+  outline-offset: -2px;
+}
+
+.wire {
+  position: relative;
+  min-height: 100%;
+  margin: 0;
+  padding: 8px 0 16px;
+  list-style: none;
+}
+
+.wire::before {
+  position: absolute;
+  inset: 0 auto 0 35px;
+  border-left: 2px solid var(--wire);
+  opacity: 0.45;
+  content: "";
+}
+
+.cut::before {
+  border-left: 2px dashed var(--stop);
+  opacity: 0.8;
+}
+
+.date {
+  position: relative;
+  padding: 14px 20px 4px 66px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+.older {
+  position: relative;
+  padding: 8px 20px 4px 66px;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  color: var(--sub);
+}
+
+.jump {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  border-color: var(--wire);
+  background: var(--wire);
+  color: var(--on-wire);
+  transform: translateX(-50%);
+}
+
+@media (max-width: 760px) {
+  .wire::before {
+    left: 27px;
+  }
+
+  .date,
+  .older {
+    padding-inline: 54px 12px;
+  }
+}

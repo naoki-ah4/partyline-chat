@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light dark;
+
+  --background: light-dark(#fbfcfc, #15191a);
+  --side: light-dark(#eef2f1, #101314);
+  --raised: light-dark(#ffffff, #1e2425);
+  --ink: light-dark(#17201f, #e6ebea);
+  --sub: light-dark(#586462, #9aa7a5);
+  --rule: light-dark(#d9e0de, #2d3536);
+  /* みんなが繋がっている線。操作できるものと、現在地にも使う。 */
+  --wire: light-dark(#0f7564, #4cc3ab);
+  --on-wire: light-dark(#ffffff, #0b1a17);
+  --wire-soft: light-dark(#dcefeb, #17332e);
+  /* 停止と、取り消せない操作にだけ使う。 */
+  --stop: light-dark(#b3321b, #ff8d73);
+  --on-stop: light-dark(#ffffff, #2a0d06);
+  --stop-soft: light-dark(#fbe6e1, #3b1d16);
+  --code: light-dark(#f0f3f2, #1e2526);
+
+  --text: system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Noto Sans Mono", monospace;
+}

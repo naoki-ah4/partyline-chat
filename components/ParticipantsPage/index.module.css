@@ -1,0 +1,155 @@
+.page {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 20px 48px;
+  overflow-y: auto;
+}
+
+.page > * {
+  max-width: 680px;
+}
+
+.next {
+  margin-top: 36px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 650;
+}
+
+.handle {
+  font: 13px/1.4 var(--mono);
+  color: var(--sub);
+}
+
+.facts,
+.hint {
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.description {
+  white-space: pre-wrap;
+}
+
+.create {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 6px 8px;
+  padding-top: 16px;
+}
+
+.create > p {
+  grid-column: 1 / -1;
+}
+
+.editor {
+  display: grid;
+  gap: 24px;
+  padding: 16px 0 8px 44px;
+}
+
+.form {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.form label,
+.form form,
+.create label {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-size: 13px;
+}
+
+.form label > :is(input, textarea),
+.create input {
+  font-size: 15px;
+}
+
+@media (pointer: coarse) {
+  .form label > :is(input, textarea),
+  .create input {
+    font-size: 16px;
+  }
+}
+
+.tokens {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tokens li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.issued {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--wire-soft);
+}
+
+.issued code {
+  font: 13px/1.5 var(--mono);
+  user-select: all;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.danger {
+  color: var(--stop);
+}
+
+.error {
+  font-size: 13px;
+  color: var(--stop);
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding-inline: 12px;
+  }
+
+  .editor {
+    padding-left: 0;
+  }
+}

@@ -1,0 +1,128 @@
+.message {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 10px 20px 2px;
+}
+
+.continued {
+  padding-top: 2px;
+}
+
+.forMe {
+  background: linear-gradient(to right, transparent 58px, var(--wire-soft) 58px);
+}
+
+.gutter {
+  position: relative;
+}
+
+/* 線の上に載せる。線が透けないように、背景色で縁取る。 */
+.gutter > :first-child:not(.time) {
+  box-shadow: 0 0 0 4px var(--background);
+}
+
+.gutter .time {
+  position: absolute;
+  inset: 2px 0 auto;
+  background: var(--background);
+  font-size: 11px;
+  text-align: center;
+  opacity: 0;
+}
+
+.message:hover .gutter .time {
+  opacity: 1;
+}
+
+.content {
+  max-width: 76ch;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+.name {
+  font-weight: 650;
+}
+
+.handle {
+  font: 13px/1.4 var(--mono);
+  color: var(--sub);
+}
+
+.time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+}
+
+.broadcast {
+  width: fit-content;
+  margin: 2px 0;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--wire);
+  color: var(--on-wire);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mention {
+  color: var(--wire);
+  font-weight: 600;
+}
+
+.mentionMe {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--wire);
+  color: var(--on-wire);
+  font-weight: 600;
+}
+
+.record {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 6px 20px 2px 66px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.record::before {
+  position: absolute;
+  top: 12px;
+  left: 31px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--sub);
+  border-radius: 50%;
+  background: var(--background);
+  content: "";
+}
+
+@media (max-width: 760px) {
+  .message {
+    gap: 0 10px;
+    padding-inline: 12px;
+  }
+
+  .forMe {
+    background: linear-gradient(to right, transparent 49px, var(--wire-soft) 49px);
+  }
+
+  .record {
+    padding-inline: 54px 12px;
+  }
+
+  .record::before {
+    left: 23px;
+  }
+}

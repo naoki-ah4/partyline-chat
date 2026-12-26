@@ -1,0 +1,45 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.menu {
+  display: none;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .header {
+    padding: 8px 12px;
+  }
+
+  .menu {
+    display: block;
+  }
+
+  /* 名前が潰れないように、ボタンは次の行に送る。 */
+  .actions {
+    flex-basis: 100%;
+  }
+
+  .actions:empty {
+    display: none;
+  }
+}

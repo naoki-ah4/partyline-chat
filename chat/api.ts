@@ -1,0 +1,43 @@
+import type { CreateParticipantInput, UpdateParticipantInput, UpdateProfileInput } from "../participants/participants";
+import type { InferInput } from "valibot";
+import type { Diagnosis } from "./connection";
+import type { Outcome, ParticipantView, Room, Rooms } from "./types";
+
+const request = async <T extends object>(method: string, path: string, body?: object): Promise<Outcome<T>> => {
+  try {
+    const response = await fetch(`/human/api${path}`, {
+      method,
+      // ログインが切れていると、Access が別のドメインのログイン画面へ転送する。追いかけずに、切れたと判断する。
+      redirect: "manual",
+      ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    if (response.type === "opaqueredirect") return { ok: false, error: "unauthenticated" };
+    return await response.json();
+  } catch {
+    return { ok: false, error: "disconnected" };
+  }
+};
+
+export const api = {
+  rooms: () => request<Rooms>("GET", "/rooms"),
+  participants: () => request<{ participants: ParticipantView[] }>("GET", "/participants"),
+  createRoom: (name: string) => request<{ room: Pick<Room, "id" | "name"> }>("POST", "/rooms", { name }),
+  setMember: (roomId: string, participantId: string, member: boolean) =>
+    request(member ? "PUT" : "DELETE", `/rooms/${roomId}/members/${participantId}`),
+  createParticipant: (input: InferInput<typeof CreateParticipantInput>) =>
+    request<{ participant: Pick<ParticipantView, "id"> }>("POST", "/participants", input),
+  updateParticipant: (id: string, changes: Omit<InferInput<typeof UpdateParticipantInput>, "participantId">) =>
+    request("PATCH", `/participants/${id}`, changes),
+  updateProfile: (id: string, changes: Omit<InferInput<typeof UpdateProfileInput>, "participantId">) =>
+    request("PATCH", `/participants/${id}/profile`, changes),
+  issueToken: (id: string, label?: string) => request<{ id: string; token: string }>("POST", `/participants/${id}/tokens`, { label }),
+  revokeToken: (tokenId: string) => request("DELETE", `/tokens/${tokenId}`),
+};
+
+/** WebSocket が繋がらない理由を、HTTP で調べる。ブラウザは、upgrade が失敗したときのステータスを教えてくれないため。 */
+export const diagnose = async (): Promise<Diagnosis> => {
+  const result = await api.rooms();
+  if (result.ok) return "retry";
+  if (result.error === "unauthenticated") return "signed_out";
+  return result.error === "forbidden" ? "disabled" : "retry";
+};

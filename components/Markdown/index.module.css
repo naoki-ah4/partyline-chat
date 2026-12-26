@@ -1,0 +1,77 @@
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown :is(p, ul, ol, pre, blockquote) {
+  margin: 0.5em 0;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.9em 0 0.3em;
+  font-size: 1em;
+  font-weight: 700;
+}
+
+.markdown :is(h1, h2) {
+  font-size: 1.12em;
+}
+
+.markdown :is(ul, ol) {
+  padding-left: 1.6em;
+}
+
+.markdown :global(.contains-task-list) {
+  padding-left: 0;
+  list-style: none;
+}
+
+.markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--code);
+  font: 0.9em/1.5 var(--mono);
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--code);
+  overflow-wrap: normal;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--rule);
+  color: var(--sub);
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.tableScroll {
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableScroll :is(th, td) {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: normal;
+}
