@@ -3,6 +3,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./db/migrations";
 import * as schema from "./db/schema";
+import { ensureSystemParticipant } from "./db/system";
 
 /** ワークスペース全体の状態を持つ Durable Object。インスタンスは1つだけ。 */
 export class Workspace extends DurableObject<Env> {
@@ -11,7 +12,10 @@ export class Workspace extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = drizzle(ctx.storage, { schema });
-    ctx.blockConcurrencyWhile(() => migrate(this.db, migrations));
+    ctx.blockConcurrencyWhile(async () => {
+      await migrate(this.db, migrations);
+      ensureSystemParticipant(this.db);
+    });
   }
 }
 
