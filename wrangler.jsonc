@@ -10,4 +10,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Workspace"] }],
   // 添付ファイルの実体
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "partyline-chat-files" }],
+  // Cloudflare Access の JWT の検証に使う。値はインスタンスごとに違うので、secret として渡す。
+  // ACCESS_TEAM_DOMAIN は `example.cloudflareaccess.com` の形、ACCESS_AUD はアプリケーションの AUD タグ。
+  "secrets": { "required": ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"] },
 }

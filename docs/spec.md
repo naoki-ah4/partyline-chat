@@ -73,6 +73,7 @@ Cloudflare Access を前段に置く。Worker は `Cf-Access-Jwt-Assertion` の 
 - JWT がなければ拒否する。
 - `sub` か `email` が空なら拒否する(Service Token の `sub` は空文字)。
 - WebSocket は upgrade のリクエストで検証する。接続後のメッセージごとには検証しない。
+- 検証に使うチームのドメインと AUD タグは、Worker の secret(`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD`)で渡す。設定がなければ、誰も通さない。
 
 参加者との照合は2段で行う。`sub` は、ユーザーの入れ直しや Zero Trust 組織の作り直しで変わるため。
 
@@ -255,6 +256,10 @@ type Credential =
   | { kind: "access"; sub: string; email: string }
   | { kind: "token"; hash: string };
 ```
+
+メソッドは、失敗を例外ではなく値で返す。成功なら `{ ok: true, ... }`、失敗なら `{ ok: false, error }`。`error` は `unauthenticated`、`forbidden`、`not_found`、`conflict` のいずれかで、HTTP では 401、403、404、409 に対応させる。
+
+入力の形の検証(valibot)は、Worker 側の入口で行う。
 
 | 分類 | メソッド |
 |---|---|

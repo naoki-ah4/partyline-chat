@@ -1,0 +1,59 @@
+import { env } from "cloudflare:workers";
+import { beforeAll, expect, test } from "vitest";
+import { access, createWorkspace } from "../test/workspace";
+import { getWorkspace } from "../workspace";
+import { agent } from "./agent";
+
+const naoki = access("sub-naoki", "naoki@example.com");
+const { workspace, sql, addAgent } = createWorkspace(getWorkspace(env));
+let roomId: string;
+let hermes: Awaited<ReturnType<typeof addAgent>>;
+
+beforeAll(async () => {
+  const created = await workspace.createRoom(naoki, { name: "general" });
+  if (!created.ok) throw new Error(created.error);
+  roomId = created.room.id;
+  hermes = await addAgent("hermes");
+  await workspace.setMember(naoki, { roomId, participantId: hermes.id, member: true });
+});
+
+const postMessage = (body: unknown, token?: string) =>
+  agent.request(
+    "/api/messages",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(body),
+    },
+    env,
+  );
+
+test("トークンを付けて投稿できる", async () => {
+  const response = await postMessage({ roomId, body: "@naoki 終わったよ" }, hermes.token);
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ ok: true, mentioned: [{ handle: "naoki" }], unresolved: [], suppressed: [] });
+  expect(await sql("SELECT author_id FROM messages")).toEqual([{ author_id: hermes.id }]);
+});
+
+test("トークンがない、または知らないトークンなら 401", async () => {
+  expect((await postMessage({ roomId, body: "やあ" })).status).toBe(401);
+
+  const response = await postMessage({ roomId, body: "やあ" }, "pl_unknown");
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ ok: false, error: "unauthenticated" });
+});
+
+test("メンバーでないルームへの投稿は 403", async () => {
+  const outsider = await addAgent("outsider");
+
+  expect((await postMessage({ roomId, body: "やあ" }, outsider.token)).status).toBe(403);
+});
+
+test.each([
+  ["本文がない", { roomId: "01JG0000000000000000000000" }],
+  ["本文が空白だけ", { roomId: "01JG0000000000000000000000", body: "  \n" }],
+  ["ルームの ID の形が違う", { roomId: "general", body: "やあ" }],
+])("%s なら 400", async (_name, body) => {
+  expect((await postMessage(body, hermes.token)).status).toBe(400);
+});
