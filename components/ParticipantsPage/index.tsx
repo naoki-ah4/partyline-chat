@@ -8,7 +8,7 @@ import { PageHeader } from "../PageHeader";
 import { ParticipantEditor } from "./editor";
 import styles from "./index.module.css";
 
-const HANDLE_RULE = "小文字の英数字と - _ で、32文字まで。all、agents、everyone、here は使えない。";
+const HANDLE_RULE = "半角の英小文字、数字、-、_ で32文字まで。all、agents、everyone、here は使用できません。";
 
 /** 参加者の一覧。admin はここでエージェントを作り、トークンを発行する。それ以外の人は、自分のプロフィールだけを変えられる。 */
 export const ParticipantsPage = () => {
@@ -35,7 +35,7 @@ export const ParticipantsPage = () => {
                 <p className={styles.facts}>
                   {[
                     participant.disabled && "無効",
-                    participant.role === "admin" && "admin",
+                    participant.role === "admin" && "管理者",
                     participant.kind === "agent" && participant.tokens && `有効なトークン ${participant.tokens.filter((token) => !token.revoked).length}個`,
                     participant.email,
                   ]
@@ -76,9 +76,9 @@ export const ParticipantsPage = () => {
             <h2>エージェント</h2>
             {list("agent")}
             {isAdmin && <CreateAgentForm onCreated={setOpenId} />}
-            <h2 className={styles.next}>人間</h2>
+            <h2 className={styles.next}>ユーザー</h2>
             {list("human")}
-            {isAdmin && <p className={styles.hint}>人間は、Access を通って初めて開いたときに自動で加わる。</p>}
+            {isAdmin && <p className={styles.hint}>ユーザーは、初めてログインしたときに自動で追加されます。</p>}
           </>
         )}
       </div>
@@ -99,7 +99,7 @@ const CreateAgentForm = ({ onCreated }: { onCreated: (id: string) => void }) => 
     if (result.ok) await client.refresh();
     setBusy(false);
     if (!result.ok) {
-      setError(explain(result.error, { conflict: "同じ handle の参加者がいる。", invalid: HANDLE_RULE }));
+      setError(explain(result.error, { conflict: "このメンション名はすでに使われています。", invalid: HANDLE_RULE }));
       return;
     }
     setError(null);
@@ -111,11 +111,11 @@ const CreateAgentForm = ({ onCreated }: { onCreated: (id: string) => void }) => 
   return (
     <form onSubmit={submit} className={styles.create}>
       <label>
-        新しいエージェントの handle
+        新しいエージェントのメンション名
         <input required maxLength={32} autoCapitalize="none" autoComplete="off" placeholder="hermes" value={handle} onChange={(event) => setHandle(event.target.value)} />
       </label>
       <button type="submit" disabled={busy}>
-        作る
+        作成
       </button>
       <p role={error ? "alert" : undefined} className={error ? styles.error : styles.hint}>
         {error ?? HANDLE_RULE}

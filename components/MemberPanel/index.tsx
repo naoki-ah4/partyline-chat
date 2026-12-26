@@ -16,7 +16,7 @@ export const MemberPanel = ({ room, members, onClose }: Props) => {
   const candidates = (state.participants ?? []).filter(({ id, disabled }) => !disabled && !room.members.includes(id));
 
   const setMember = async (participant: ParticipantView, member: boolean) => {
-    if (!member && !confirm(`@${participant.handle} をこのルームから外す?`)) return;
+    if (!member && !confirm(`@${participant.handle} をこのルームから外しますか?`)) return;
     setBusy(true);
     const result = await api.setMember(room.id, participant.id, member);
     await client.refresh();
@@ -59,7 +59,7 @@ export const MemberPanel = ({ room, members, onClose }: Props) => {
       )}
       {isAdmin && candidates.length > 0 && (
         <>
-          <h3 className={styles.heading}>参加させる</h3>
+          <h3 className={styles.heading}>メンバーを追加</h3>
           <ul className={styles.list}>
             {candidates.map((candidate) => (
               <li key={candidate.id} className={styles.member}>
@@ -68,8 +68,8 @@ export const MemberPanel = ({ room, members, onClose }: Props) => {
                   <p className={styles.name}>{candidate.displayName}</p>
                   <p className={styles.handle}>@{candidate.handle}</p>
                 </div>
-                <button type="button" disabled={busy} aria-label={`@${candidate.handle} を参加させる`} onClick={() => setMember(candidate, true)}>
-                  入れる
+                <button type="button" disabled={busy} aria-label={`@${candidate.handle} を追加`} onClick={() => setMember(candidate, true)}>
+                  追加
                 </button>
               </li>
             ))}

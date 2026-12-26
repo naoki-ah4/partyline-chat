@@ -8,7 +8,7 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
   return (
     <header className={styles.header}>
       <button type="button" className={styles.menu} onClick={openMenu}>
-        一覧
+        メニュー
       </button>
       <h1 className={styles.title}>{title}</h1>
       <div className={styles.actions}>{children}</div>

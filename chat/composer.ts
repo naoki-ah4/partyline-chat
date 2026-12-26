@@ -1,9 +1,9 @@
 // 入力欄の文字列を解釈する。
 
 export const COMMANDS = [
-  { name: "stop", type: "pause", description: "このルームでエージェント同士が起こし合うのを止める" },
-  { name: "resume", type: "resume", description: "停止を解く" },
-  { name: "refill", type: "refill", description: "エージェントの予算を満タンに戻す" },
+  { name: "stop", type: "pause", description: "このルームでエージェント同士の呼び出しを停止" },
+  { name: "resume", type: "resume", description: "停止を解除" },
+  { name: "refill", type: "refill", description: "エージェント同士の呼び出し回数をリセット" },
 ] as const;
 
 export type Command = (typeof COMMANDS)[number];

@@ -44,11 +44,11 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
     if (sending || text.trim() === "") return;
     const parsed = parseCommand(text);
     if (parsed?.malformed) {
-      setNotice({ kind: "error", text: `/${parsed.command.name} は、それだけを書いて送る。` });
+      setNotice({ kind: "error", text: `/${parsed.command.name} の後には何も入力できません。コマンドだけを送信してください。` });
       return;
     }
     if (text.length > BODY_MAX_LENGTH) {
-      setNotice({ kind: "error", text: `長すぎて送れない(${text.length.toLocaleString()}文字)。${BODY_MAX_LENGTH.toLocaleString()}文字まで。` });
+      setNotice({ kind: "error", text: `メッセージは${BODY_MAX_LENGTH.toLocaleString()}文字までです(現在${text.length.toLocaleString()}文字)。` });
       return;
     }
 
@@ -67,13 +67,13 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
     const result = await client.post(roomId, text);
     if (!result.ok) {
       const text = explain(result.error, {
-        forbidden: "このルームには書き込めない。",
-        disconnected: "送れたか分からない。繋がったら、会話に出ているかを確かめてから送り直す。",
+        forbidden: "このルームには投稿できません。",
+        disconnected: "接続が切れたため、送信できたか確認できませんでした。再接続後に、メッセージが表示されているか確認してください。",
       });
       return { notice: { kind: "error", text } };
     }
     const unresolved = result.unresolved.map((name) => `@${name}`).join(" ");
-    return { text: "", notice: unresolved ? { kind: "info", text: `届かなかった宛先: ${unresolved}(このルームにいない名前)` } : null };
+    return { text: "", notice: unresolved ? { kind: "info", text: `${unresolved} はこのルームにいないため、通知されませんでした。` } : null };
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -138,7 +138,7 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
           ref={field}
           rows={1}
           aria-label="メッセージ"
-          placeholder="@ で宛先、/ でコマンド"
+          placeholder="メッセージを入力(@ でメンション、/ でコマンド)"
           autoComplete="off"
           aria-autocomplete="list"
           aria-controls={completion ? listId : undefined}
@@ -152,7 +152,7 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
           onKeyDown={onKeyDown}
         />
         <button type="submit" className={styles.send} disabled={sending || text.trim() === "" || state.status !== "online"}>
-          送る
+          送信
         </button>
       </div>
     </form>

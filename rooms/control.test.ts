@@ -59,11 +59,11 @@ test("操作は system のメッセージとして残る。人間に届き、エ
 
   expect(await toHuman.next()).toMatchObject({
     type: "message",
-    message: { roomId, author: { id: SYSTEM_ID, handle: "system" }, audience: "room", body: "@hermes がこのルームを停止した", mentions: [] },
+    message: { roomId, author: { id: SYSTEM_ID, handle: "system" }, audience: "room", body: "@hermes がこのルームを停止しました", mentions: [] },
   });
   expect(await toHermes.drain()).toEqual([]);
   expect(await wake()).toEqual(before);
-  expect(await sql("SELECT body FROM messages WHERE author_id = ?", SYSTEM_ID)).toEqual([{ body: `<@${hermes.id}> がこのルームを停止した` }]);
+  expect(await sql("SELECT body FROM messages WHERE author_id = ?", SYSTEM_ID)).toEqual([{ body: `<@${hermes.id}> がこのルームを停止しました` }]);
 });
 
 test("同じ操作を繰り返しても、記録は増えない", async () => {
@@ -76,7 +76,7 @@ test("同じ操作を繰り返しても、記録は増えない", async () => {
 
   for (let n = 0; n < 2; n++) unwrap(await workspace.pause(naoki, { roomId: null }));
 
-  expect(await bodies(roomId)).toEqual(["@naoki がこのルームを停止した", "@naoki がこのルームを再開した", "@naoki が全ルームを停止した"]);
+  expect(await bodies(roomId)).toEqual(["@naoki がこのルームを停止しました", "@naoki がこのルームを再開しました", "@naoki が全ルームを停止しました"]);
 });
 
 test("回復すると、全エージェントの予算が満タンになる", async () => {
@@ -88,7 +88,7 @@ test("回復すると、全エージェントの予算が満タンになる", as
 
   expect(await wake()).toMatchObject({ wake_tokens: null });
   expect(await say(hermes.credential, "@claude")).toMatchObject({ mentioned: ["claude"] });
-  expect(await bodies(roomId)).toContain("@guest がエージェントの予算を回復した");
+  expect(await bodies(roomId)).toContain("@guest がエージェント同士の呼び出し回数をリセットしました");
 });
 
 test("非常停止は全ルームに効き、記録もすべてのルームに残る。ルームごとの再開では解けない", async () => {
@@ -101,7 +101,7 @@ test("非常停止は全ルームに効き、記録もすべてのルームに�
 
   expect(await workspace.listRooms(naoki)).toMatchObject({ paused: true, rooms: [{ paused: false }, { paused: false }, { paused: false }] });
   expect(await say(hermes.credential, "@claude")).toMatchObject({ suppressed: ["claude"] });
-  expect(await bodies(otherId)).toEqual(["@hermes が全ルームを停止した"]);
+  expect(await bodies(otherId)).toEqual(["@hermes が全ルームを停止しました"]);
   expect(await bodies(archived)).toEqual([]);
 
   unwrap(await workspace.resume(naoki, { roomId: null }));

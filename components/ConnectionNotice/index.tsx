@@ -9,13 +9,13 @@ export const ConnectionNotice = () => {
 
   return (
     <div role="status" className={styles.notice}>
-      {state.status === "offline" && !signedOut && "接続が切れた。繋ぎ直している。"}
-      {state.status === "disabled" && "この参加者は無効にされている。admin に確認を。"}
+      {state.status === "offline" && !signedOut && "接続が切れました。再接続しています…"}
+      {state.status === "disabled" && "このアカウントは無効になっています。管理者にお問い合わせください。"}
       {signedOut && (
         <>
-          ログインが切れた。
+          ログインの有効期限が切れました。
           <button type="button" onClick={() => location.reload()}>
-            ログインし直す
+            再ログイン
           </button>
         </>
       )}

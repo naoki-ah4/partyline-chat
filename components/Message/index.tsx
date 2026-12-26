@@ -41,7 +41,7 @@ export const Message = memo(({ message, author, meId, continued }: Props) => {
             {clock}
           </p>
         )}
-        {message.audience === "agents" && <p className={styles.broadcast}>全エージェントへの指令</p>}
+        {message.audience === "agents" && <p className={styles.broadcast}>全エージェント宛て</p>}
         <Markdown id={message.id} body={message.body} highlights={highlights} />
       </div>
     </li>

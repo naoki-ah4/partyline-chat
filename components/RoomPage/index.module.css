@@ -19,10 +19,6 @@
   padding: 20px;
 }
 
-.stop {
-  color: var(--stop);
-}
-
 .paused {
   padding: 6px 20px;
   background: var(--stop-soft);

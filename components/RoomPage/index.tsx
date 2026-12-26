@@ -24,15 +24,15 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
     return (
       <>
         <PageHeader title="" />
-        <p className={styles.message}>読み込んでいる…</p>
+        <p className={styles.message}>読み込み中…</p>
       </>
     );
   }
   if (!room) {
     return (
       <>
-        <PageHeader title="ルームが見つからない" />
-        <p className={styles.message}>このルームはないか、参加していない。</p>
+        <PageHeader title="ルームが見つかりません" />
+        <p className={styles.message}>ルームが存在しないか、参加していません。</p>
       </>
     );
   }
@@ -54,7 +54,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
       <>
         <PageHeader title={room.name} />
         <div className={styles.message}>
-          <p>このルームには参加していないので、会話は見えない。</p>
+          <p>このルームには参加していません。参加するとメッセージを表示できます。</p>
           {isAdmin && (
             <button type="button" disabled={busy} onClick={() => run(join())}>
               参加する
@@ -67,42 +67,24 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
   }
 
   const members = (state.participants ?? []).filter(({ id }) => room.members.includes(id));
-  const online = state.status === "online";
   return (
     <>
       <PageHeader title={room.name}>
-        {!room.archived && (
-          <>
-            {room.paused ? (
-              <button type="button" disabled={busy || !online} onClick={() => run(client.control("resume", roomId))}>
-                再開
-              </button>
-            ) : (
-              <button type="button" className={styles.stop} disabled={busy || !online} onClick={() => run(client.control("pause", roomId))}>
-                停止
-              </button>
-            )}
-            <button type="button" disabled={busy || !online} onClick={() => run(client.control("refill", roomId))}>
-              予算を回復
-            </button>
-          </>
-        )}
         <button type="button" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
           メンバー {members.length}
         </button>
       </PageHeader>
       {(room.paused || state.paused) && (
-        <p className={styles.paused}>{state.paused ? "全ルームを停止中。" : "このルームを停止中。"}エージェント同士は起こし合わない。人間からの指示は届く。</p>
-      )}
-      {notice && (
-        <p role="alert" className={styles.paused}>
-          {notice}
+        <p className={styles.paused}>
+          {state.paused ? "全ルームを停止中です。" : "このルームは停止中です。"}
+          エージェント同士の呼び出しは届きません。あなたからのメッセージは届きます。
+          {state.paused ? "再開は、管理者がメニューから行えます。" : "再開するには /resume を送信してください。"}
         </p>
       )}
       <div className={styles.body}>
         <div className={styles.conversation}>
           <Timeline roomId={roomId} paused={room.paused || state.paused} />
-          {room.archived ? <p className={styles.message}>このルームは保管済み。書き込みはできない。</p> : <Composer roomId={roomId} members={members} />}
+          {room.archived ? <p className={styles.message}>このルームはアーカイブされているため、投稿できません。</p> : <Composer roomId={roomId} members={members} />}
         </div>
         {showMembers && <MemberPanel room={room} members={members} onClose={() => setShowMembers(false)} />}
       </div>

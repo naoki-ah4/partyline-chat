@@ -69,23 +69,23 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
 
   return (
     <div className={styles.frame}>
-      <div ref={scroller} className={styles.scroller} onScroll={onScroll} tabIndex={0} role="log" aria-label="会話">
+      <div ref={scroller} className={styles.scroller} onScroll={onScroll} tabIndex={0} role="log" aria-label="メッセージ一覧">
         {error && (
           <p role="alert" className={styles.note}>
-            履歴を読めなかった。{explain(error)}
+            メッセージを読み込めませんでした。{explain(error)}
             <button type="button" onClick={() => client.retryHistory(roomId)}>
-              もう一度読む
+              再試行
             </button>
           </p>
         )}
-        {!loaded && !error && messages.length === 0 && <p className={styles.note}>読み込んでいる…</p>}
-        {loaded && messages.length === 0 && <p className={styles.note}>まだ何も話されていない。最初のひとことをどうぞ。</p>}
+        {!loaded && !error && messages.length === 0 && <p className={styles.note}>読み込み中…</p>}
+        {loaded && messages.length === 0 && <p className={styles.note}>まだメッセージはありません。</p>}
         {messages.length > 0 && (
           <ol className={paused ? `${styles.wire} ${styles.cut}` : styles.wire}>
             {hasOlder && (
               <li className={styles.older}>
                 <button type="button" onClick={() => client.loadOlder(roomId)}>
-                  前のメッセージを読む
+                  以前のメッセージを表示
                 </button>
               </li>
             )}
@@ -114,7 +114,7 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
       </div>
       {hasNew && (
         <button type="button" className={styles.jump} onClick={toBottom}>
-          新着を見る
+          新着メッセージへ
         </button>
       )}
     </div>

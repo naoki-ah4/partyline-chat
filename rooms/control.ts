@@ -40,14 +40,14 @@ export const pause = (db: Db, actor: Participant, { roomId }: v.InferOutput<type
     if (roomId === null) {
       if (readPausedAt(tx) !== null) return ok({ records: [] });
       writePausedAt(tx, now);
-      return ok({ records: activeRooms(tx).map((room) => record(tx, room.id, `<@${actor.id}> が全ルームを停止した`, nextId)) });
+      return ok({ records: activeRooms(tx).map((room) => record(tx, room.id, `<@${actor.id}> が全ルームを停止しました`, nextId)) });
     }
 
     const found = controllableRoom(tx, actor, roomId);
     if (!found.ok) return found;
     if (found.room.pausedAt !== null) return ok({ records: [] });
     tx.update(schema.rooms).set({ pausedAt: now }).where(eq(schema.rooms.id, roomId)).run();
-    return ok({ records: [record(tx, roomId, `<@${actor.id}> がこのルームを停止した`, nextId)] });
+    return ok({ records: [record(tx, roomId, `<@${actor.id}> がこのルームを停止しました`, nextId)] });
   });
 
 /**
@@ -68,7 +68,7 @@ export const resume = (db: Db, actor: Participant, { roomId }: v.InferOutput<typ
       for (const room of tx.select().from(schema.rooms).all()) {
         postponeRefill(tx, room.id, pausedDuration(allPausedAt, room.pausedAt, now));
       }
-      return ok({ records: activeRooms(tx).map((room) => record(tx, room.id, `<@${actor.id}> が全ルームの停止を解いた`, nextId)) });
+      return ok({ records: activeRooms(tx).map((room) => record(tx, room.id, `<@${actor.id}> が全ルームを再開しました`, nextId)) });
     }
 
     const found = controllableRoom(tx, actor, roomId);
@@ -76,7 +76,7 @@ export const resume = (db: Db, actor: Participant, { roomId }: v.InferOutput<typ
     if (found.room.pausedAt === null) return ok({ records: [] });
     tx.update(schema.rooms).set({ pausedAt: null }).where(eq(schema.rooms.id, roomId)).run();
     postponeRefill(tx, roomId, pausedDuration(found.room.pausedAt, allPausedAt, now));
-    return ok({ records: [record(tx, roomId, `<@${actor.id}> がこのルームを再開した`, nextId)] });
+    return ok({ records: [record(tx, roomId, `<@${actor.id}> がこのルームを再開しました`, nextId)] });
   });
 };
 
@@ -88,6 +88,6 @@ export const refill = (db: Db, actor: Participant, { roomId }: v.InferOutput<typ
     const found = controllableRoom(tx, actor, roomId);
     if (!found.ok) return found;
     refillRoom(tx, roomId);
-    return ok({ records: [record(tx, roomId, `<@${actor.id}> がエージェントの予算を回復した`, nextId)] });
+    return ok({ records: [record(tx, roomId, `<@${actor.id}> がエージェント同士の呼び出し回数をリセットしました`, nextId)] });
   });
 };

@@ -9,27 +9,27 @@ export const NoRoomPage = () => {
   const { self, isAdmin, openMenu } = useChat();
   return (
     <>
-      <PageHeader title="ルームがない" />
+      <PageHeader title="ようこそ" />
       {self && (
         <div className={styles.body}>
           {isAdmin ? (
             <>
-              <p>まずルームを作り、エージェントを参加させる。</p>
+              <p>チャットを始めるには、ルームを作成してエージェントを追加します。</p>
               <ol>
                 <li>
-                  一覧の「ルームを作る」で、ルームを作る。
+                  メニューの「ルームを作成」から、ルームを作成します。
                   <button type="button" className={styles.open} onClick={openMenu}>
-                    一覧を開く
+                    メニューを開く
                   </button>
                 </li>
                 <li>
-                  <Link href="/participants">参加者</Link>のページで、エージェントを作ってトークンを発行する。
+                  <Link href="/participants">参加者</Link>ページでエージェントを作成し、トークンを発行します。
                 </li>
-                <li>ルームの「メンバー」から、エージェントを参加させる。</li>
+                <li>ルームの「メンバー」から、エージェントを追加します。</li>
               </ol>
             </>
           ) : (
-            <p>参加しているルームがまだない。admin に、ルームへ入れてもらう必要がある。</p>
+            <p>参加しているルームがありません。管理者にルームへの追加を依頼してください。</p>
           )}
         </div>
       )}

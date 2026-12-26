@@ -27,7 +27,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
         {state.unread[room.id] && (
           <span className={styles.unread}>
             {state.unread[room.id]}
-            <span className={styles.hidden}>件の新着</span>
+            <span className={styles.hidden}>件の未読</span>
           </span>
         )}
       </Link>
@@ -43,7 +43,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
         <ul className={styles.list}>{joined.map(roomLink)}</ul>
         {others.length > 0 && (
           <>
-            <h2 className={styles.heading}>参加していないルーム</h2>
+            <h2 className={styles.heading}>未参加のルーム</h2>
             <ul className={styles.list}>{others.map(roomLink)}</ul>
           </>
         )}
@@ -59,7 +59,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
             />
           ) : (
             <button type="button" className={styles.create} onClick={() => setCreating(true)}>
-              ルームを作る
+              ルームを作成
             </button>
           ))}
       </div>
@@ -73,7 +73,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
             <p className={styles.stopped}>全ルームを停止中</p>
             {isAdmin && (
               <button type="button" onClick={toggleAll}>
-                全ルームの停止を解く
+                全ルームを再開
               </button>
             )}
           </>
@@ -104,7 +104,7 @@ const CreateRoomForm = ({ onClose, onCreated }: { onClose: () => void; onCreated
     const result = await api.createRoom(name);
     setBusy(false);
     if (!result.ok) {
-      setError(explain(result.error, { conflict: "同じ名前のルームがある。", invalid: "名前は1〜64文字で。" }));
+      setError(explain(result.error, { conflict: "同じ名前のルームがすでにあります。", invalid: "ルーム名は1〜64文字で入力してください。" }));
       return;
     }
     await client.refresh();
@@ -121,7 +121,7 @@ const CreateRoomForm = ({ onClose, onCreated }: { onClose: () => void; onCreated
 
   return (
     <form onSubmit={submit} className={styles.form} onKeyDown={onKeyDown}>
-      <input aria-label="ルームの名前" placeholder="ルームの名前" autoFocus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
+      <input aria-label="ルーム名" placeholder="ルーム名" autoFocus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
       {error && (
         <p role="alert" className={styles.error}>
           {error}
@@ -129,10 +129,10 @@ const CreateRoomForm = ({ onClose, onCreated }: { onClose: () => void; onCreated
       )}
       <div className={styles.formButtons}>
         <button type="submit" disabled={busy}>
-          作る
+          作成
         </button>
         <button type="button" onClick={onClose}>
-          やめる
+          キャンセル
         </button>
       </div>
     </form>

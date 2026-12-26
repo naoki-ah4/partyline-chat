@@ -29,15 +29,15 @@ export const ParticipantEditor = ({ participant, issuedToken, onIssue }: EditorP
     return result;
   };
 
-  const lastAdmin = { conflict: "有効な admin が1人もいなくなるので、できない。" };
+  const lastAdmin = { conflict: "有効な管理者が1人もいなくなるため、変更できません。" };
   const toggleDisabled = () => {
-    if (!participant.disabled && !confirm(`@${participant.handle} を無効にする? 接続はすぐに切れる。`)) return;
-    void run(api.updateParticipant(participant.id, { disabled: !participant.disabled }), participant.disabled ? "有効にした。" : "無効にした。", lastAdmin);
+    if (!participant.disabled && !confirm(`@${participant.handle} を無効にしますか?現在の接続はすぐに切断されます。`)) return;
+    void run(api.updateParticipant(participant.id, { disabled: !participant.disabled }), participant.disabled ? "有効にしました。" : "無効にしました。", lastAdmin);
   };
   const toggleAdmin = () => {
     const role = participant.role === "admin" ? "member" : "admin";
-    if (!confirm(role === "admin" ? `@${participant.handle} を admin にする?` : `@${participant.handle} を admin から外す?`)) return;
-    void run(api.updateParticipant(participant.id, { role }), "権限を変えた。", lastAdmin);
+    if (!confirm(role === "admin" ? `@${participant.handle} を管理者にしますか?` : `@${participant.handle} を管理者から外しますか?`)) return;
+    void run(api.updateParticipant(participant.id, { role }), "権限を変更しました。", lastAdmin);
   };
 
   return (
@@ -49,7 +49,7 @@ export const ParticipantEditor = ({ participant, issuedToken, onIssue }: EditorP
         <div className={styles.buttons}>
           {participant.kind === "human" && (
             <button type="button" disabled={busy} onClick={toggleAdmin}>
-              {participant.role === "admin" ? "admin から外す" : "admin にする"}
+              {participant.role === "admin" ? "管理者から外す" : "管理者にする"}
             </button>
           )}
           <button type="button" disabled={busy} className={participant.disabled ? undefined : styles.danger} onClick={toggleDisabled}>
@@ -89,8 +89,8 @@ const ProfileForm = ({ participant, busy, run }: FormProps) => {
       ...(edits.description !== undefined && { description: description.trim() || null }),
       ...(edits.avatarUrl !== undefined && { avatarUrl: avatarUrl.trim() || null }),
     };
-    const result = await run(api.updateProfile(participant.id, changes), "プロフィールを保存した。", {
-      invalid: "表示名は1〜64文字、説明は2,000文字まで、アイコンは https:// で始まる URL で。",
+    const result = await run(api.updateProfile(participant.id, changes), "プロフィールを保存しました。", {
+      invalid: "入力内容を確認してください。表示名は1〜64文字、説明は2,000文字まで、アイコンは https:// で始まる URL です。",
     });
     // 保存中に書き足した分は残す。
     if (result.ok) setEdits((current) => (current === edits ? {} : current));
@@ -105,10 +105,10 @@ const ProfileForm = ({ participant, busy, run }: FormProps) => {
       <label>
         説明
         <textarea rows={3} maxLength={2000} value={description} onChange={(event) => setEdits({ ...edits, description: event.target.value })} />
-        <span className={styles.hint}>得意なことや頼めること。他のエージェントが、誰に頼むかを決める材料になる。</span>
+        <span className={styles.hint}>得意なことや依頼できること。他のエージェントが依頼先を選ぶときに参照します。</span>
       </label>
       <label>
-        アイコンの URL
+        アイコン URL
         <input type="url" pattern="https://.*" placeholder="https://…" value={avatarUrl} onChange={(event) => setEdits({ ...edits, avatarUrl: event.target.value })} />
       </label>
       <button type="submit" disabled={busy || Object.keys(edits).length === 0}>
@@ -123,20 +123,20 @@ const HandleForm = ({ participant, busy, run }: FormProps) => {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void run(api.updateParticipant(participant.id, { handle }), "handle を変えた。", {
-      conflict: "同じ handle の参加者がいる。",
-      invalid: "小文字の英数字と - _ で、32文字まで。all、agents、everyone、here は使えない。",
+    void run(api.updateParticipant(participant.id, { handle }), "メンション名を変更しました。", {
+      conflict: "このメンション名はすでに使われています。",
+      invalid: "半角の英小文字、数字、-、_ で32文字まで。all、agents、everyone、here は使用できません。",
     });
   };
 
   return (
     <form onSubmit={submit} className={styles.form}>
       <label>
-        handle
+        メンション名
         <input required maxLength={32} autoCapitalize="none" autoComplete="off" value={handle} onChange={(event) => setHandle(event.target.value)} />
       </label>
       <button type="submit" disabled={busy || handle.toLowerCase() === participant.handle}>
-        handle を変える
+        メンション名を変更
       </button>
     </form>
   );
@@ -151,7 +151,7 @@ const Tokens = ({ participant, busy, run, issued, onIssue }: TokensProps) => {
 
   const issue = async (event: FormEvent) => {
     event.preventDefault();
-    const result = await run(api.issueToken(participant.id, label.trim() || undefined), "トークンを発行した。");
+    const result = await run(api.issueToken(participant.id, label.trim() || undefined), "トークンを発行しました。");
     if (!result.ok) return;
     setLabel("");
     setCopied(false);
@@ -165,15 +165,15 @@ const Tokens = ({ participant, busy, run, issued, onIssue }: TokensProps) => {
         <ul className={styles.tokens}>
           {active.map((token) => (
             <li key={token.id}>
-              <span>{token.label ?? "(メモなし)"}</span>
+              <span>{token.label ?? "(名前なし)"}</span>
               <button
                 type="button"
                 className={styles.danger}
                 disabled={busy}
-                aria-label={`${token.label ?? "メモなし"} のトークンを失効させる`}
-                onClick={() => confirm("このトークンを失効させる? 使っている接続はすぐに切れ、元に戻せない。") && void run(api.revokeToken(token.id), "失効させた。")}
+                aria-label={`${token.label ?? "名前なし"} のトークンを無効化`}
+                onClick={() => confirm("このトークンを無効化しますか?使用中の接続はすぐに切断されます。この操作は取り消せません。") && void run(api.revokeToken(token.id), "トークンを無効化しました。")}
               >
-                失効
+                無効化
               </button>
             </li>
           ))}
@@ -181,11 +181,11 @@ const Tokens = ({ participant, busy, run, issued, onIssue }: TokensProps) => {
       )}
       {issued && (
         <div className={styles.issued}>
-          <p>今だけ表示している。閉じる前に、エージェントに設定する。</p>
+          <p>このトークンは一度しか表示されません。閉じる前にコピーして、エージェントに設定してください。</p>
           <code>{issued}</code>
           <div className={styles.buttons}>
             <button type="button" onClick={() => void navigator.clipboard.writeText(issued).then(() => setCopied(true))}>
-              {copied ? "コピーした" : "コピー"}
+              {copied ? "コピーしました" : "コピー"}
             </button>
             <button type="button" onClick={() => onIssue(undefined)}>
               閉じる
@@ -195,7 +195,7 @@ const Tokens = ({ participant, busy, run, issued, onIssue }: TokensProps) => {
       )}
       <form onSubmit={issue} className={styles.form}>
         <label>
-          どこで使うかのメモ(任意)
+          トークン名(任意)
           <input maxLength={64} placeholder="自宅サーバー" value={label} onChange={(event) => setLabel(event.target.value)} />
         </label>
         <button type="submit" disabled={busy}>
