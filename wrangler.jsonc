@@ -8,6 +8,6 @@
     "bindings": [{ "name": "WORKSPACE", "class_name": "Workspace" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Workspace"] }],
-  // 添付ファイルの実体。同名のバケットがなければ deploy 時に作られる
+  // 添付ファイルの実体
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "partyline-chat-files" }],
 }
