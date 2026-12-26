@@ -5,9 +5,12 @@ import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import type { Credential } from "./auth/credential";
 import { createIdGenerator } from "./db/ids";
 import migrations from "./db/migrations";
-import { resolveParticipant } from "./db/participants";
+import { resolveParticipant, type Participant } from "./db/participants";
 import * as schema from "./db/schema";
 import { ensureSystemParticipant } from "./db/system";
+import { fail, type Failure } from "./result";
+import { createRoom, setMember, type CreateRoomInput, type SetMemberInput } from "./rooms/rooms";
+import type { InferOutput } from "valibot";
 
 /** ワークスペース全体の状態を持つ Durable Object。インスタンスは1つだけ。 */
 export class Workspace extends DurableObject<Env> {
@@ -28,6 +31,20 @@ export class Workspace extends DurableObject<Env> {
   /** Credential が指す参加者を返す。認証できなければ null。 */
   whoami(credential: Credential) {
     return resolveParticipant(this.db, credential, this.nextId);
+  }
+
+  createRoom(credential: Credential, input: InferOutput<typeof CreateRoomInput>) {
+    return this.as(credential, (actor) => createRoom(this.db, actor, input, this.nextId));
+  }
+
+  setMember(credential: Credential, input: InferOutput<typeof SetMemberInput>) {
+    return this.as(credential, (actor) => setMember(this.db, actor, input));
+  }
+
+  /** Credential が指す参加者として操作を行う。認証できなければ、操作せずに失敗を返す。 */
+  private as<T>(credential: Credential, run: (actor: Participant) => T): T | Failure {
+    const actor = resolveParticipant(this.db, credential, this.nextId);
+    return actor ? run(actor) : fail("unauthenticated");
   }
 }
 

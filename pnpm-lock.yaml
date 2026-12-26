@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@hono/valibot-validator':
+        specifier: ^0.6.3
+        version: 0.6.3(hono@5.0.5)(valibot@1.6.0(typescript@7.1.2))
       crossbuck:
         specifier: ^0.0.2
         version: 0.0.2(@oxc-project/types@0.164.0)(hono@5.0.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
@@ -184,6 +187,9 @@ importers:
       ulid:
         specifier: ^3.0.2
         version: 3.0.2
+      valibot:
+        specifier: ^1.6.0
+        version: 1.6.0(typescript@7.1.2)
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: ^1.70.2
@@ -751,6 +757,12 @@ packages:
     engines: {node: '>=22.12.0'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
+
+  '@hono/valibot-validator@0.6.3':
+    resolution: {integrity: sha512-deqZCCvP4xrI0f+1otHc0ZoaQthWXJq8hzDFhRYYDfk+h7ErlNmFqMjImKlc7XH2GoeoTMVYzUYwCsprACSA+A==}
+    peerDependencies:
+      hono: '>=3.9.0'
+      valibot: ^1.0.0 || ^1.0.0-beta.4 || ^1.0.0-rc
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1664,6 +1676,14 @@ packages:
   unenv@2.0.0-rc.24:
     resolution: {integrity: sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw==}
 
+  valibot@1.6.0:
+    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
+    peerDependencies:
+      typescript: '>=5'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   vite@8.4.6:
     resolution: {integrity: sha512-b1z0zEJbkB03Zew5iB1JBhEDjfukt/W8pSMyfe+nkXt6H5Etws8QMNrupnu2+sbvy8zwHmW7He47DrYXSgpdAw==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2094,6 +2114,11 @@ snapshots:
   '@hono/node-server@2.2.0(hono@5.0.5)':
     dependencies:
       hono: 5.0.5
+
+  '@hono/valibot-validator@0.6.3(hono@5.0.5)(valibot@1.6.0(typescript@7.1.2))':
+    dependencies:
+      hono: 5.0.5
+      valibot: 1.6.0(typescript@7.1.2)
 
   '@img/colour@1.1.0': {}
 
@@ -2791,6 +2816,10 @@ snapshots:
   unenv@2.0.0-rc.24:
     dependencies:
       pathe: 2.0.3
+
+  valibot@1.6.0(typescript@7.1.2):
+    optionalDependencies:
+      typescript: 7.1.2
 
   vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16):
     dependencies:

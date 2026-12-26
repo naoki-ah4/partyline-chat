@@ -1,0 +1,56 @@
+import { and, eq } from "drizzle-orm";
+import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import * as v from "valibot";
+import type { Participant } from "../db/participants";
+import * as schema from "../db/schema";
+import { SYSTEM_ID } from "../db/system";
+import { fail, ok } from "../result";
+
+type Db = DrizzleSqliteDODatabase<typeof schema>;
+
+export const Ulid = v.pipe(v.string(), v.regex(/^[0-9A-HJKMNP-TV-Z]{26}$/));
+
+export const CreateRoomInput = v.object({
+  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64)),
+});
+
+export const SetMemberInput = v.object({
+  roomId: Ulid,
+  participantId: Ulid,
+  /** true なら参加させる。false なら外す。 */
+  member: v.boolean(),
+});
+
+/** ルームを作る。admin のみ。作った本人は最初からメンバーになる。 */
+export const createRoom = (db: Db, actor: Participant, { name }: v.InferOutput<typeof CreateRoomInput>, nextId: () => string) => {
+  if (actor.role !== "admin") return fail("forbidden");
+
+  return db.transaction((tx) => {
+    const taken = tx.select().from(schema.rooms).where(eq(schema.rooms.name, name)).get();
+    if (taken) return fail("conflict");
+
+    const room = tx.insert(schema.rooms).values({ id: nextId(), name }).returning().get();
+    tx.insert(schema.roomMembers).values({ roomId: room.id, participantId: actor.id }).run();
+    return ok({ room });
+  });
+};
+
+/** 参加者をルームに参加させる、または外す。admin のみ。 */
+export const setMember = (db: Db, actor: Participant, { roomId, participantId, member }: v.InferOutput<typeof SetMemberInput>) => {
+  if (actor.role !== "admin" || participantId === SYSTEM_ID) return fail("forbidden");
+
+  return db.transaction((tx) => {
+    const room = tx.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
+    const participant = tx.select().from(schema.participants).where(eq(schema.participants.id, participantId)).get();
+    if (!room || !participant) return fail("not_found");
+
+    if (member) {
+      tx.insert(schema.roomMembers).values({ roomId, participantId }).onConflictDoNothing().run();
+    } else {
+      tx.delete(schema.roomMembers)
+        .where(and(eq(schema.roomMembers.roomId, roomId), eq(schema.roomMembers.participantId, participantId)))
+        .run();
+    }
+    return ok({});
+  });
+};

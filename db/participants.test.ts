@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
-import { createWorkspace } from "../test/workspace";
+import { access, createWorkspace } from "../test/workspace";
 import { isValidHandle } from "./participants";
-
-const access = (sub: string, email: string) => ({ kind: "access", sub, email }) as const;
 
 test("最初にログインした人間は admin、2人目からは member", async () => {
   const { workspace, sql } = createWorkspace();

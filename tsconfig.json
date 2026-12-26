@@ -12,5 +12,6 @@
     "resolveJsonModule": true,
     "types": ["vite/client", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["*.ts", "*.tsx", "pages", "db", "test"]
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "dist"]
 }
