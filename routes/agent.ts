@@ -1,7 +1,9 @@
 import { Hono } from "hono";
+import * as v from "valibot";
 import type { Credential } from "../auth/credential";
-import { withCredential } from "../connection";
 import { credentialFromBearer } from "../auth/token";
+import { withCredential } from "../connection";
+import { Ulid } from "../db/ids";
 import { PostInput } from "../messages/messages";
 import { fail } from "../result";
 import { getWorkspace } from "../workspace";
@@ -21,6 +23,11 @@ export const agent = new Hono<{ Bindings: Env; Variables: { credential: Credenti
   })
   .post("/api/messages", validate("json", PostInput), async (c) =>
     respond(c, await getWorkspace(c.env).post(c.var.credential, c.req.valid("json"))),
+  )
+  // エージェントにできるのは停止まで。再開と回復は人間だけができる。
+  .post("/api/pause", async (c) => respond(c, await getWorkspace(c.env).pause(c.var.credential, { roomId: null })))
+  .post("/api/rooms/:roomId/pause", validate("param", v.object({ roomId: Ulid })), async (c) =>
+    respond(c, await getWorkspace(c.env).pause(c.var.credential, c.req.valid("param"))),
   )
   .get("/ws", (c) => getWorkspace(c.env).fetch(withCredential(c.req.raw, c.var.credential)))
   .get("/api/rooms", async (c) => respond(c, await getWorkspace(c.env).listRooms(c.var.credential)))

@@ -4,6 +4,7 @@ import * as v from "valibot";
 import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
+import { readPausedAt } from "../db/settings";
 import { SYSTEM_ID } from "../db/system";
 import { fail, ok } from "../result";
 
@@ -54,7 +55,10 @@ export const setMember = (db: Db, actor: Participant, { roomId, participantId, m
   });
 };
 
-/** ルームの一覧。admin にはすべて、それ以外には参加しているルームだけを返す。 */
+/**
+ * ルームの一覧。admin にはすべて、それ以外には参加しているルームだけを返す。
+ * 直下の `paused` は非常停止。各ルームの `paused` は、そのルームだけの停止を表す。
+ */
 export const listRooms = (db: Db, actor: Participant) => {
   const memberships = db.select().from(schema.roomMembers).all();
   const joined = memberships.filter((row) => row.participantId === actor.id).map((row) => row.roomId);
@@ -66,6 +70,7 @@ export const listRooms = (db: Db, actor: Participant) => {
         : [];
 
   return ok({
+    paused: readPausedAt(db) !== null,
     rooms: rooms.map((room) => ({
       id: room.id,
       name: room.name,

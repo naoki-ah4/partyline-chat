@@ -142,3 +142,20 @@ test("WebSocket は、同じオリジンからだけ繋げる", async () => {
   expect((await upgrade("https://evil.example.com")).status).toBe(403);
   expect((await upgrade()).status).toBe(403);
 });
+
+test("停止、再開、回復と、非常停止の操作", async () => {
+  const { room } = await (await call("POST", "/rooms", { name: "control" })).json<{ room: { id: string } }>();
+  const state = async () => {
+    const list = await (await call("GET", "/rooms")).json<{ paused: boolean; rooms: { id: string; paused: boolean }[] }>();
+    return { all: list.paused, room: list.rooms.find((row) => row.id === room.id)!.paused };
+  };
+
+  expect((await call("POST", `/rooms/${room.id}/pause`)).status).toBe(200);
+  expect(await state()).toEqual({ all: false, room: true });
+  expect((await call("POST", `/rooms/${room.id}/resume`)).status).toBe(200);
+  expect((await call("POST", `/rooms/${room.id}/refill`)).status).toBe(200);
+  expect((await call("POST", "/pause")).status).toBe(200);
+  expect(await state()).toEqual({ all: true, room: false });
+  expect((await call("POST", "/resume")).status).toBe(200);
+  expect(await state()).toEqual({ all: false, room: false });
+});

@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import type { Credential } from "./auth/credential";
 import { HistoryInput, PostInput } from "./messages/messages";
+import { PauseInput, RefillInput, ResumeInput } from "./rooms/control";
 
 // WebSocket のプロトコル。フレームはすべて JSON。人間とエージェントで共通。
 //
@@ -11,6 +12,8 @@ import { HistoryInput, PostInput } from "./messages/messages";
 // クライアントから:
 //   { type: "post", id, roomId, body }
 //   { type: "history", id, roomId?, after?, before?, limit? }
+//   { type: "pause" | "resume", id, roomId }   roomId が null なら全ルーム
+//   { type: "refill", id, roomId }
 //
 // 接続するときに `?after=<メッセージ ID>` を付けると、それより後に届くはずだった分を先に送る。
 
@@ -34,6 +37,9 @@ const FrameId = v.union([v.string(), v.number()]);
 export const ClientFrame = v.variant("type", [
   v.object({ type: v.literal("post"), id: FrameId, ...PostInput.entries }),
   v.object({ type: v.literal("history"), id: FrameId, ...HistoryInput.entries }),
+  v.object({ type: v.literal("pause"), id: FrameId, ...PauseInput.entries }),
+  v.object({ type: v.literal("resume"), id: FrameId, ...ResumeInput.entries }),
+  v.object({ type: v.literal("refill"), id: FrameId, ...RefillInput.entries }),
 ]);
 
 /** 接続のたびに、追いつきで送る件数の上限。足りない分は history で取る。 */

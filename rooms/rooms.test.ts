@@ -80,11 +80,12 @@ test("ルームの一覧。admin にはすべて、それ以外には参加し�
 
   expect(await workspace.listRooms(admin)).toEqual({
     ok: true,
+    paused: false,
     rooms: [
       { id: general.room.id, name: "general", paused: false, archived: false, joined: true, members: expect.arrayContaining([me.id, agent.id]) },
       { id: secret.room.id, name: "secret", paused: false, archived: false, joined: false, members: [] },
     ],
   });
   expect(await workspace.listRooms(agent.credential)).toMatchObject({ rooms: [{ name: "general", joined: true }] });
-  expect(await workspace.listRooms(guest)).toEqual({ ok: true, rooms: [] });
+  expect(await workspace.listRooms(guest)).toEqual({ ok: true, paused: false, rooms: [] });
 });

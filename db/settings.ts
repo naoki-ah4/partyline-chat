@@ -1,0 +1,41 @@
+import { eq } from "drizzle-orm";
+import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import * as schema from "./schema";
+
+type Db = DrizzleSqliteDODatabase<typeof schema>;
+
+const DEFAULT_WAKE_CAPACITY = 5;
+const DEFAULT_WAKE_REFILL_INTERVAL_SEC = 600;
+
+/** 0以上の整数として読む。行がない、または読めない値なら null。 */
+const readInteger = (db: Db, key: string) => {
+  const row = db.select().from(schema.settings).where(eq(schema.settings.key, key)).get();
+  return row && /^\d{1,15}$/.test(row.value) ? Number(row.value) : null;
+};
+
+export type WakeSettings = {
+  /** 予算の上限。 */
+  capacity: number;
+  /** 予算が1回分戻るまでの時間。0 なら時間では戻らない。 */
+  refillIntervalMs: number;
+};
+
+export const readWakeSettings = (db: Db): WakeSettings => ({
+  capacity: readInteger(db, "wake_capacity") ?? DEFAULT_WAKE_CAPACITY,
+  refillIntervalMs: (readInteger(db, "wake_refill_interval_sec") ?? DEFAULT_WAKE_REFILL_INTERVAL_SEC) * 1000,
+});
+
+/** 非常停止した時刻。稼働中なら null。 */
+export const readPausedAt = (db: Db) => readInteger(db, "paused_at");
+
+export const writePausedAt = (db: Db, pausedAt: number | null) => {
+  if (pausedAt === null) {
+    db.delete(schema.settings).where(eq(schema.settings.key, "paused_at")).run();
+    return;
+  }
+  const value = String(pausedAt);
+  db.insert(schema.settings)
+    .values({ key: "paused_at", value })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value } })
+    .run();
+};

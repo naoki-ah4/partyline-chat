@@ -84,3 +84,13 @@ test("外から Credential のヘッダーを付けても、なりすませな�
 
   expect(response.status).toBe(401);
 });
+
+test("エージェントは停止できる。再開のルートはない", async () => {
+  const send = (path: string) => agent.request(path, { method: "POST", headers: { Authorization: `Bearer ${hermes.token}` } }, env);
+
+  expect((await send(`/api/rooms/${roomId}/pause`)).status).toBe(200);
+  expect((await send("/api/pause")).status).toBe(200);
+  expect(await workspace.listRooms(naoki)).toMatchObject({ paused: true, rooms: [{ paused: true }] });
+  expect((await send(`/api/rooms/${roomId}/resume`)).status).toBe(404);
+  expect((await send("/api/resume")).status).toBe(404);
+});

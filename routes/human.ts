@@ -48,6 +48,7 @@ const requireSameOrigin = createMiddleware(async (c, next) => {
 });
 
 const participantParam = validate("param", v.object({ participantId: Ulid }));
+const roomParam = validate("param", v.object({ roomId: Ulid }));
 const memberParam = validate("param", v.object({ roomId: Ulid, participantId: Ulid }));
 
 /** 人間用のルート。`/human` に付ける。`requireAccess` の後ろに置くこと。 */
@@ -73,6 +74,18 @@ export const human = new Hono<HumanEnv>()
   .get("/api/rooms", async (c) => respond(c, await getWorkspace(c.env).listRooms(c.var.credential)))
   .post("/api/rooms", validate("json", CreateRoomInput), async (c) =>
     respond(c, await getWorkspace(c.env).createRoom(c.var.credential, c.req.valid("json"))),
+  )
+  // /api/pause と /api/resume は、全ルームに対する非常停止とその解除。
+  .post("/api/pause", async (c) => respond(c, await getWorkspace(c.env).pause(c.var.credential, { roomId: null })))
+  .post("/api/resume", async (c) => respond(c, await getWorkspace(c.env).resume(c.var.credential, { roomId: null })))
+  .post("/api/rooms/:roomId/pause", roomParam, async (c) =>
+    respond(c, await getWorkspace(c.env).pause(c.var.credential, c.req.valid("param"))),
+  )
+  .post("/api/rooms/:roomId/resume", roomParam, async (c) =>
+    respond(c, await getWorkspace(c.env).resume(c.var.credential, c.req.valid("param"))),
+  )
+  .post("/api/rooms/:roomId/refill", roomParam, async (c) =>
+    respond(c, await getWorkspace(c.env).refill(c.var.credential, c.req.valid("param"))),
   )
   .put("/api/rooms/:roomId/members/:participantId", memberParam, async (c) =>
     respond(c, await getWorkspace(c.env).setMember(c.var.credential, { ...c.req.valid("param"), member: true })),

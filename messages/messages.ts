@@ -4,7 +4,9 @@ import * as v from "valibot";
 import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
+import { readPausedAt } from "../db/settings";
 import { fail, ok } from "../result";
+import { refillRoom, spend } from "../rooms/budget";
 import { expandMentions, parseMentions } from "./mentions";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
@@ -31,14 +33,15 @@ export const HistoryInput = v.object({
 /**
  * メッセージを投稿する。本文のメンションは、ここで `<@参加者ID>` に置き換えて保存する。
  * 一括指令になるのは、人間が `@agents` と書いたときだけ。
+ * エージェントが他のエージェントに届けられるのは、停止中でなく、予算が足りる分だけ。人間の発言は予算を戻す。
  */
-export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutput<typeof PostInput>, nextId: () => string) =>
+export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutput<typeof PostInput>, nextId: () => string, now: number) =>
   db.transaction((tx) => {
     const room = tx.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
     if (!room) return fail("not_found");
 
     const members = tx
-      .select({ id: schema.participants.id, handle: schema.participants.handle })
+      .select({ id: schema.participants.id, handle: schema.participants.handle, kind: schema.participants.kind })
       .from(schema.roomMembers)
       .innerJoin(schema.participants, eq(schema.participants.id, schema.roomMembers.participantId))
       .where(and(eq(schema.roomMembers.roomId, roomId), isNull(schema.participants.disabledAt)))
@@ -46,22 +49,35 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
     if (room.archivedAt !== null || !members.some((member) => member.id === author.id)) return fail("forbidden");
 
     const parsed = parseMentions(body, new Map(members.map((member) => [member.handle, member.id])));
+    const byId = new Map(members.map((member) => [member.id, member]));
+
+    let suppressed: string[] = [];
+    if (author.kind === "human") {
+      refillRoom(tx, roomId);
+    } else {
+      // 予算が要るのは、他のエージェントを起こすときだけ。足りなければ、本文に先に現れた相手から届ける。
+      const wakes = parsed.mentioned.filter((participantId) => participantId !== author.id && byId.get(participantId)!.kind === "agent");
+      const paused = room.pausedAt !== null || readPausedAt(tx) !== null;
+      suppressed = wakes.slice(paused ? 0 : spend(tx, roomId, author.id, wakes.length, now));
+    }
+    const mentioned = parsed.mentioned.filter((participantId) => !suppressed.includes(participantId));
+
     const id = nextId();
     tx.insert(schema.messages)
       .values({ id, roomId, authorId: author.id, audience: author.kind === "human" && parsed.broadcast ? "agents" : "room", body: parsed.body })
       .run();
-    if (parsed.mentioned.length > 0) {
+    if (mentioned.length > 0) {
       tx.insert(schema.mentions)
-        .values(parsed.mentioned.map((participantId) => ({ participantId, messageId: id })))
+        .values(mentioned.map((participantId) => ({ participantId, messageId: id })))
         .run();
     }
 
-    const handles = new Map(members.map((member) => [member.id, member.handle]));
+    const named = (participantId: string) => ({ id: participantId, handle: byId.get(participantId)!.handle });
     return ok({
       id,
-      mentioned: parsed.mentioned.map((participantId) => ({ id: participantId, handle: handles.get(participantId)! })),
+      mentioned: mentioned.map(named),
       unresolved: parsed.unresolved,
-      suppressed: [] as { id: string; handle: string }[],
+      suppressed: suppressed.map(named),
     });
   });
 

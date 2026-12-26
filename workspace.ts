@@ -2,15 +2,17 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, max } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
+import { safeParse, type InferOutput } from "valibot";
 import type { Credential } from "./auth/credential";
 import { generateToken, hashToken } from "./auth/token";
-import { createIdGenerator } from "./db/ids";
+import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf } from "./connection";
+import { createIdGenerator, Ulid } from "./db/ids";
 import migrations from "./db/migrations";
 import { resolveParticipant, type Participant } from "./db/participants";
 import * as schema from "./db/schema";
 import { ensureSystemParticipant } from "./db/system";
+import { missedBy, recipientsOf } from "./messages/delivery";
 import { history, post, toViews, type HistoryInput, type MessageView, type PostInput } from "./messages/messages";
-import { fail, type Failure } from "./result";
 import {
   createParticipant,
   listParticipants,
@@ -21,11 +23,9 @@ import {
   type UpdateProfileInput,
 } from "./participants/participants";
 import { issueToken, revokeToken, type IssueTokenInput, type RevokeTokenInput } from "./participants/tokens";
+import { fail, ok, type Failure } from "./result";
+import { pause, refill, resume, type PauseInput, type RefillInput, type ResumeInput } from "./rooms/control";
 import { createRoom, listRooms, setMember, type CreateRoomInput, type SetMemberInput } from "./rooms/rooms";
-import { safeParse, type InferOutput } from "valibot";
-import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf } from "./connection";
-import { Ulid } from "./db/ids";
-import { missedBy, recipientsOf } from "./messages/delivery";
 
 /** ワークスペース全体の状態を持つ Durable Object。インスタンスは1つだけ。 */
 export class Workspace extends DurableObject<Env> {
@@ -84,12 +84,27 @@ export class Workspace extends DurableObject<Env> {
     }
 
     const input = frame.output;
-    const result = input.type === "post" ? this.post(credential, input) : this.history(credential, input);
+    const result = this.handle(credential, input);
     if (!result.ok && result.error === "unauthenticated") {
       ws.close(CLOSE_UNAUTHENTICATED, "unauthenticated");
       return;
     }
     this.send(ws, { type: "result", id: input.id, result });
+  }
+
+  private handle(credential: Credential, frame: InferOutput<typeof ClientFrame>) {
+    switch (frame.type) {
+      case "post":
+        return this.post(credential, frame);
+      case "history":
+        return this.history(credential, frame);
+      case "pause":
+        return this.pause(credential, frame);
+      case "resume":
+        return this.resume(credential, frame);
+      case "refill":
+        return this.refill(credential, frame);
+    }
   }
 
   /** Credential が指す参加者を返す。認証できなければ null。 */
@@ -98,7 +113,7 @@ export class Workspace extends DurableObject<Env> {
   }
 
   post(credential: Credential, input: InferOutput<typeof PostInput>) {
-    const result = this.as(credential, (author) => post(this.db, author, input, this.nextId));
+    const result = this.as(credential, (author) => post(this.db, author, input, this.nextId, Date.now()));
     if (result.ok) this.deliver(result.id);
     return result;
   }
@@ -117,6 +132,19 @@ export class Workspace extends DurableObject<Env> {
 
   setMember(credential: Credential, input: InferOutput<typeof SetMemberInput>) {
     return this.as(credential, (actor) => setMember(this.db, actor, input));
+  }
+
+  /** ルームを停止する。roomId が null なら、全ルームを止める非常停止。 */
+  pause(credential: Credential, input: InferOutput<typeof PauseInput>) {
+    return this.deliverRecords(this.as(credential, (actor) => pause(this.db, actor, input, this.nextId, Date.now())));
+  }
+
+  resume(credential: Credential, input: InferOutput<typeof ResumeInput>) {
+    return this.deliverRecords(this.as(credential, (actor) => resume(this.db, actor, input, this.nextId, Date.now())));
+  }
+
+  refill(credential: Credential, input: InferOutput<typeof RefillInput>) {
+    return this.deliverRecords(this.as(credential, (actor) => refill(this.db, actor, input, this.nextId)));
   }
 
   listParticipants(credential: Credential) {
@@ -157,6 +185,13 @@ export class Workspace extends DurableObject<Env> {
     for (const participantId of recipientsOf(this.db, row)) {
       for (const ws of this.ctx.getWebSockets(participantId)) this.send(ws, { type: "message", message: message! });
     }
+  }
+
+  /** 操作の記録を配信し、呼び出し元には成否だけを返す。 */
+  private deliverRecords(result: { ok: true; records: string[] } | Failure) {
+    if (!result.ok) return result;
+    for (const messageId of result.records) this.deliver(messageId);
+    return ok({});
   }
 
   /** 認証できなくなった接続を閉じる。無効化やトークンの失効のあとに呼ぶ。 */
