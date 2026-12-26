@@ -123,3 +123,22 @@ test("他のオリジンからの変更は通さない。読み取りは通す",
   expect((await call("POST", "/rooms", { name: "evil" }, {})).status).toBe(403);
   expect((await call("GET", "/rooms", undefined, {})).status).toBe(200);
 });
+
+test("WebSocket は、同じオリジンからだけ繋げる", async () => {
+  const upgrade = async (origin?: string) =>
+    app.request(
+      `${ORIGIN}/human/ws`,
+      {
+        headers: {
+          "Cf-Access-Jwt-Assertion": await jwtFor("sub-naoki", "naoki@example.com"),
+          Upgrade: "websocket",
+          ...(origin && { Origin: origin }),
+        },
+      },
+      env,
+    );
+
+  expect((await upgrade(ORIGIN)).status).toBe(101);
+  expect((await upgrade("https://evil.example.com")).status).toBe(403);
+  expect((await upgrade()).status).toBe(403);
+});

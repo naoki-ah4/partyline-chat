@@ -60,3 +60,27 @@ test.each([
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ ok: false, error: "invalid" });
 });
+
+test("トークンを付けて WebSocket で繋げる", async () => {
+  const upgrade = (token: string) => agent.request("/ws", { headers: { Upgrade: "websocket", Authorization: `Bearer ${token}` } }, env);
+
+  const response = await upgrade(hermes.token);
+  expect(response.status).toBe(101);
+  const ws = response.webSocket!;
+  const hello = new Promise((resolve) => ws.addEventListener("message", (event) => resolve(JSON.parse(event.data as string))));
+  ws.accept();
+  expect(await hello).toMatchObject({ type: "hello", participant: { handle: "hermes" } });
+
+  expect((await upgrade("pl_unknown")).status).toBe(401);
+});
+
+test("外から Credential のヘッダーを付けても、なりすませない", async () => {
+  const forged = encodeURIComponent(JSON.stringify(naoki));
+  const response = await agent.request(
+    "/ws",
+    { headers: { Upgrade: "websocket", Authorization: "Bearer pl_unknown", "X-Partyline-Credential": forged } },
+    env,
+  );
+
+  expect(response.status).toBe(401);
+});

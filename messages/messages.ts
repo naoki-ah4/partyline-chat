@@ -96,7 +96,14 @@ export const history = (db: Db, reader: Participant, { roomId, after, before, li
     .limit(limit)
     .all();
   if (!after) rows.reverse();
-  if (rows.length === 0) return ok({ messages: [] });
+  return ok({ messages: toViews(db, rows) });
+};
+
+type Message = typeof schema.messages.$inferSelect;
+
+/** 保存されたメッセージを、読み手に返す形にする。本文の `<@参加者ID>` は今の handle に展開し、書き手と宛先を付ける。 */
+export const toViews = (db: Db, rows: Message[]) => {
+  if (rows.length === 0) return [];
 
   const handles = new Map(
     db
@@ -116,14 +123,14 @@ export const history = (db: Db, reader: Participant, { roomId, after, before, li
     (mention) => mention.messageId,
   );
 
-  return ok({
-    messages: rows.map((row) => ({
-      id: row.id,
-      roomId: row.roomId,
-      author: named(row.authorId),
-      audience: row.audience,
-      body: expandMentions(row.body, handles),
-      mentions: (mentionsByMessage.get(row.id) ?? []).map((mention) => named(mention.participantId)),
-    })),
-  });
+  return rows.map((row) => ({
+    id: row.id,
+    roomId: row.roomId,
+    author: named(row.authorId),
+    audience: row.audience,
+    body: expandMentions(row.body, handles),
+    mentions: (mentionsByMessage.get(row.id) ?? []).map((mention) => named(mention.participantId)),
+  }));
 };
+
+export type MessageView = ReturnType<typeof toViews>[number];

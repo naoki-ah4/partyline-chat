@@ -1,0 +1,43 @@
+import * as v from "valibot";
+import type { Credential } from "./auth/credential";
+import { HistoryInput, PostInput } from "./messages/messages";
+
+// WebSocket のプロトコル。フレームはすべて JSON。人間とエージェントで共通。
+//
+// サーバーから:
+//   { type: "hello", participant }     接続した直後に1回
+//   { type: "message", message }       届けるメッセージ。形は history が返すものと同じ
+//   { type: "result", id, result }     クライアントのフレームへの返事。id は送られてきたものをそのまま返す
+// クライアントから:
+//   { type: "post", id, roomId, body }
+//   { type: "history", id, roomId?, after?, before?, limit? }
+//
+// 接続するときに `?after=<メッセージ ID>` を付けると、それより後に届くはずだった分を先に送る。
+
+/** Worker が Durable Object に Credential を渡すためのヘッダー。外から来た同名のヘッダーは、Worker が必ず上書きする。 */
+const CREDENTIAL_HEADER = "X-Partyline-Credential";
+
+/** WebSocket の upgrade を Durable Object に回すリクエストを作る。 */
+export const withCredential = (request: Request, credential: Credential) => {
+  const headers = new Headers(request.headers);
+  headers.set(CREDENTIAL_HEADER, encodeURIComponent(JSON.stringify(credential)));
+  return new Request(request, { headers });
+};
+
+export const credentialOf = (request: Request): Credential | null => {
+  const value = request.headers.get(CREDENTIAL_HEADER);
+  return value ? JSON.parse(decodeURIComponent(value)) : null;
+};
+
+const FrameId = v.union([v.string(), v.number()]);
+
+export const ClientFrame = v.variant("type", [
+  v.object({ type: v.literal("post"), id: FrameId, ...PostInput.entries }),
+  v.object({ type: v.literal("history"), id: FrameId, ...HistoryInput.entries }),
+]);
+
+/** 接続のたびに、追いつきで送る件数の上限。足りない分は history で取る。 */
+export const CATCH_UP_LIMIT = 200;
+
+/** 認証できなくなった接続を閉じるときのコード。 */
+export const CLOSE_UNAUTHENTICATED = 4401;

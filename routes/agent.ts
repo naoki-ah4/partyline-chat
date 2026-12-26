@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Credential } from "../auth/credential";
+import { withCredential } from "../connection";
 import { credentialFromBearer } from "../auth/token";
 import { PostInput } from "../messages/messages";
 import { fail } from "../result";
@@ -21,5 +22,6 @@ export const agent = new Hono<{ Bindings: Env; Variables: { credential: Credenti
   .post("/api/messages", validate("json", PostInput), async (c) =>
     respond(c, await getWorkspace(c.env).post(c.var.credential, c.req.valid("json"))),
   )
+  .get("/ws", (c) => getWorkspace(c.env).fetch(withCredential(c.req.raw, c.var.credential)))
   .get("/api/rooms", async (c) => respond(c, await getWorkspace(c.env).listRooms(c.var.credential)))
   .get("/api/participants", async (c) => respond(c, await getWorkspace(c.env).listParticipants(c.var.credential)));

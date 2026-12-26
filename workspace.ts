@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { max } from "drizzle-orm";
+import { eq, max } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import type { Credential } from "./auth/credential";
@@ -9,7 +9,7 @@ import migrations from "./db/migrations";
 import { resolveParticipant, type Participant } from "./db/participants";
 import * as schema from "./db/schema";
 import { ensureSystemParticipant } from "./db/system";
-import { history, post, type HistoryInput, type PostInput } from "./messages/messages";
+import { history, post, toViews, type HistoryInput, type MessageView, type PostInput } from "./messages/messages";
 import { fail, type Failure } from "./result";
 import {
   createParticipant,
@@ -22,7 +22,10 @@ import {
 } from "./participants/participants";
 import { issueToken, revokeToken, type IssueTokenInput, type RevokeTokenInput } from "./participants/tokens";
 import { createRoom, listRooms, setMember, type CreateRoomInput, type SetMemberInput } from "./rooms/rooms";
-import type { InferOutput } from "valibot";
+import { safeParse, type InferOutput } from "valibot";
+import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf } from "./connection";
+import { Ulid } from "./db/ids";
+import { missedBy, recipientsOf } from "./messages/delivery";
 
 /** ワークスペース全体の状態を持つ Durable Object。インスタンスは1つだけ。 */
 export class Workspace extends DurableObject<Env> {
@@ -38,6 +41,55 @@ export class Workspace extends DurableObject<Env> {
       const last = this.db.select({ id: max(schema.messages.id) }).from(schema.messages).get();
       this.nextId = createIdGenerator(last?.id ?? "");
     });
+    // 接続を保つための ping には、Durable Object を起こさずに返事をする。
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /** WebSocket の upgrade を受ける。Credential は Worker がヘッダーで渡す。 */
+  override async fetch(request: Request) {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Upgrade Required", { status: 426 });
+
+    const credential = credentialOf(request);
+    const participant = credential && resolveParticipant(this.db, credential, this.nextId);
+    if (!participant) return new Response("Unauthorized", { status: 401 });
+
+    const { 0: client, 1: server } = new WebSocketPair();
+    // 誰の接続かはタグに持たせる。Credential は、フレームのたびに確かめ直すために添えておく。
+    this.ctx.acceptWebSocket(server, [participant.id]);
+    server.serializeAttachment(credential);
+    this.send(server, { type: "hello", participant: { id: participant.id, kind: participant.kind, handle: participant.handle } });
+
+    const after = safeParse(Ulid, new URL(request.url).searchParams.get("after"));
+    if (after.success) {
+      for (const message of toViews(this.db, missedBy(this.db, participant, after.output, CATCH_UP_LIMIT))) {
+        this.send(server, { type: "message", message });
+      }
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    const credential: Credential = ws.deserializeAttachment();
+    let json: unknown;
+    try {
+      json = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
+    } catch {
+      json = null;
+    }
+    const frame = safeParse(ClientFrame, json);
+    if (!frame.success) {
+      const id = (json as { id?: unknown } | null)?.id;
+      this.send(ws, { type: "result", id: typeof id === "string" || typeof id === "number" ? id : null, result: fail("invalid") });
+      return;
+    }
+
+    const input = frame.output;
+    const result = input.type === "post" ? this.post(credential, input) : this.history(credential, input);
+    if (!result.ok && result.error === "unauthenticated") {
+      ws.close(CLOSE_UNAUTHENTICATED, "unauthenticated");
+      return;
+    }
+    this.send(ws, { type: "result", id: input.id, result });
   }
 
   /** Credential が指す参加者を返す。認証できなければ null。 */
@@ -46,7 +98,9 @@ export class Workspace extends DurableObject<Env> {
   }
 
   post(credential: Credential, input: InferOutput<typeof PostInput>) {
-    return this.as(credential, (author) => post(this.db, author, input, this.nextId));
+    const result = this.as(credential, (author) => post(this.db, author, input, this.nextId));
+    if (result.ok) this.deliver(result.id);
+    return result;
   }
 
   history(credential: Credential, input: InferOutput<typeof HistoryInput>) {
@@ -74,7 +128,9 @@ export class Workspace extends DurableObject<Env> {
   }
 
   updateParticipant(credential: Credential, input: InferOutput<typeof UpdateParticipantInput>) {
-    return this.as(credential, (actor) => updateParticipant(this.db, actor, input, Date.now()));
+    const result = this.as(credential, (actor) => updateParticipant(this.db, actor, input, Date.now()));
+    if (result.ok) this.dropUnauthenticated(input.participantId);
+    return result;
   }
 
   updateProfile(credential: Credential, input: InferOutput<typeof UpdateProfileInput>) {
@@ -88,7 +144,34 @@ export class Workspace extends DurableObject<Env> {
   }
 
   revokeToken(credential: Credential, input: InferOutput<typeof RevokeTokenInput>) {
-    return this.as(credential, (actor) => revokeToken(this.db, actor, input, Date.now()));
+    const result = this.as(credential, (actor) => revokeToken(this.db, actor, input, Date.now()));
+    if (result.ok) this.dropUnauthenticated();
+    return result;
+  }
+
+  /** 保存したメッセージを、届ける相手の接続に送る。 */
+  private deliver(messageId: string) {
+    const row = this.db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
+    if (!row) return;
+    const [message] = toViews(this.db, [row]);
+    for (const participantId of recipientsOf(this.db, row)) {
+      for (const ws of this.ctx.getWebSockets(participantId)) this.send(ws, { type: "message", message: message! });
+    }
+  }
+
+  /** 認証できなくなった接続を閉じる。無効化やトークンの失効のあとに呼ぶ。 */
+  private dropUnauthenticated(participantId?: string) {
+    for (const ws of this.ctx.getWebSockets(participantId)) {
+      if (!resolveParticipant(this.db, ws.deserializeAttachment(), this.nextId)) ws.close(CLOSE_UNAUTHENTICATED, "unauthenticated");
+    }
+  }
+
+  private send(ws: WebSocket, frame: ServerFrame) {
+    try {
+      ws.send(JSON.stringify(frame));
+    } catch {
+      // 相手がすでに切れている。届かなかった分は、次に繋いだときの追いつきで取る。
+    }
   }
 
   /** Credential が指す参加者として操作を行う。認証できなければ、操作せずに失敗を返す。 */
@@ -97,6 +180,11 @@ export class Workspace extends DurableObject<Env> {
     return actor ? run(actor) : fail("unauthenticated");
   }
 }
+
+type ServerFrame =
+  | { type: "hello"; participant: Pick<Participant, "id" | "kind" | "handle"> }
+  | { type: "message"; message: MessageView }
+  | { type: "result"; id: string | number | null; result: object };
 
 /** 唯一の Workspace を取得する。Durable Object を取るときは必ずここを通す。 */
 export const getWorkspace = (env: Env) =>

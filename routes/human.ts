@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import * as v from "valibot";
 import { credentialFromAccess } from "../auth/access";
 import type { Credential } from "../auth/credential";
+import { withCredential } from "../connection";
 import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import { CreateParticipantInput, UpdateParticipantInput, UpdateProfileInput } from "../participants/participants";
@@ -40,7 +41,8 @@ export const requireAccess = createMiddleware<HumanEnv>(async (c, next) => {
  * ブラウザは Access の cookie を自動で送るので、他のサイトから操作を送り込まれないようにする。
  */
 const requireSameOrigin = createMiddleware(async (c, next) => {
-  const safe = c.req.method === "GET" || c.req.method === "HEAD";
+  // WebSocket の upgrade は GET だが、繋がれば書き込めるので変更と同じに扱う。
+  const safe = (c.req.method === "GET" || c.req.method === "HEAD") && c.req.header("Upgrade") === undefined;
   if (!safe && c.req.header("Origin") !== new URL(c.req.url).origin) return respond(c, fail("forbidden"));
   await next();
 });
@@ -51,6 +53,7 @@ const memberParam = validate("param", v.object({ roomId: Ulid, participantId: Ul
 /** 人間用のルート。`/human` に付ける。`requireAccess` の後ろに置くこと。 */
 export const human = new Hono<HumanEnv>()
   .use(requireSameOrigin)
+  .get("/ws", (c) => getWorkspace(c.env).fetch(withCredential(c.req.raw, c.var.credential)))
   .get("/api/participants", async (c) => respond(c, await getWorkspace(c.env).listParticipants(c.var.credential)))
   .post("/api/participants", validate("json", CreateParticipantInput), async (c) =>
     respond(c, await getWorkspace(c.env).createParticipant(c.var.credential, c.req.valid("json"))),

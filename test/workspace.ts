@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { ulid } from "ulid";
 import { generateToken, hashToken } from "../auth/token";
+import type { Credential } from "../auth/credential";
+import { withCredential } from "../connection";
 import type { Workspace } from "../workspace";
 
 /** 人間の Credential を作る。 */
@@ -33,5 +35,34 @@ export const createWorkspace = (stub?: DurableObjectStub<Workspace>) => {
     return { id, token, credential: { kind: "token", hash } as const };
   };
 
-  return { workspace, sql, addAgent };
+  /** WebSocket で繋ぐ。`next()` は、届いたフレームを順に1つずつ返す。 */
+  const connect = async (credential: Credential, after?: string) => {
+    const url = `https://partyline.example.com/ws${after ? `?after=${after}` : ""}`;
+    const response = await workspace.fetch(withCredential(new Request(url, { headers: { Upgrade: "websocket" } }), credential));
+    const ws = response.webSocket;
+    if (!ws) throw new Error(`繋がらない: ${response.status}`);
+
+    const frames: unknown[] = [];
+    const waiting: ((frame: unknown) => void)[] = [];
+    const push = (frame: unknown) => {
+      const resolve = waiting.shift();
+      if (resolve) resolve(frame);
+      else frames.push(frame);
+    };
+    ws.addEventListener("message", (event) => push(JSON.parse(event.data as string)));
+    ws.addEventListener("close", (event) => push({ type: "close", code: event.code }));
+    ws.accept();
+
+    const next = () => new Promise<any>((resolve) => (frames.length > 0 ? resolve(frames.shift()) : waiting.push(resolve)));
+    const send = (frame: unknown) => ws.send(typeof frame === "string" ? frame : JSON.stringify(frame));
+    /** これまでに届いたフレームをすべて返す。届くはずのないものが来ていないかを見るのに使う。 */
+    const drain = async () => {
+      // Durable Object との往復を1回挟んで、送信済みのフレームが届くのを待つ。
+      await sql("SELECT 1");
+      return frames.splice(0);
+    };
+    return { ws, next, send, drain };
+  };
+
+  return { workspace, sql, addAgent, connect };
 };
