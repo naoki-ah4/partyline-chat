@@ -3,4 +3,11 @@
   "name": "partyline-chat",
   "main": "./server.ts",
   "compatibility_date": "2026-11-01",
+  // ワークスペース全体を1つの Durable Object に置く
+  "durable_objects": {
+    "bindings": [{ "name": "WORKSPACE", "class_name": "Workspace" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Workspace"] }],
+  // 添付ファイルの実体。同名のバケットがなければ deploy 時に作られる
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "partyline-chat-files" }],
 }
