@@ -27,5 +27,6 @@
     "typecheck": "wrangler types && tsc",
     "types": "wrangler types",
     "db:generate": "drizzle-kit generate"
-  }
+  },
+  "packageManager": "pnpm@12.6.0"
 }
