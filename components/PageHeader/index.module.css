@@ -1,6 +1,5 @@
 .header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
   padding: 10px 20px;
@@ -12,10 +11,16 @@
 }
 
 .title {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  flex: 1;
+  font-size: 13px;
+  color: var(--stop);
   white-space: nowrap;
 }
 
@@ -32,14 +37,5 @@
 
   .menu {
     display: block;
-  }
-
-  /* 名前が潰れないように、ボタンは次の行に送る。 */
-  .actions {
-    flex-basis: 100%;
-  }
-
-  .actions:empty {
-    display: none;
   }
 }

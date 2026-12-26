@@ -69,18 +69,11 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
   const members = (state.participants ?? []).filter(({ id }) => room.members.includes(id));
   return (
     <>
-      <PageHeader title={room.name}>
+      <PageHeader title={room.name} status={state.paused ? "全ルーム停止中" : room.paused ? "停止中" : undefined}>
         <button type="button" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
           メンバー {members.length}
         </button>
       </PageHeader>
-      {(room.paused || state.paused) && (
-        <p className={styles.paused}>
-          {state.paused ? "全ルームを停止中です。" : "このルームは停止中です。"}
-          エージェント同士の呼び出しは届きません。あなたからのメッセージは届きます。
-          {state.paused ? "再開は、管理者がメニューから行えます。" : "再開するには /resume を送信してください。"}
-        </p>
-      )}
       <div className={styles.body}>
         <div className={styles.conversation}>
           <Timeline roomId={roomId} paused={room.paused || state.paused} />
