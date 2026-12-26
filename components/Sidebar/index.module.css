@@ -120,10 +120,6 @@
   color: var(--sub);
 }
 
-.stop {
-  color: var(--stop);
-}
-
 .stopped {
   padding: 0 8px;
   color: var(--stop);

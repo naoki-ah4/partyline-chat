@@ -8,9 +8,14 @@ const members = [
 const values = (text: string) => complete(text, text.length, members)?.suggestions.map(({ value }) => value) ?? null;
 
 test("コマンドは、それだけが書かれているときに解釈する", () => {
-  expect(parseCommand("/stop")).toMatchObject({ command: { type: "pause" }, malformed: false });
-  expect(parseCommand(" /Resume \n")).toMatchObject({ command: { type: "resume" }, malformed: false });
-  for (const body of ["/stop 全部", "/stop全部", "/stop。", "/stop!"]) expect(parseCommand(body)).toMatchObject({ malformed: true });
+  expect(parseCommand("/stop")).toMatchObject({ command: { type: "pause", all: false } });
+  expect(parseCommand(" /Resume \n")).toMatchObject({ command: { type: "resume", all: false } });
+  for (const body of ["/stop 全部", "/stop全部", "/stop。", "/stop!", "/stop al", "/stop all 今すぐ", "/refill all"]) {
+    expect(parseCommand(body)).toEqual({ malformed: body.slice(1).match(/^[a-z]+/)![0] });
+  }
+  for (const body of ["/stop_all", "/stopall", "/stop-all"]) expect(parseCommand(body)).toEqual({ malformed: "stop" });
+  expect(parseCommand("/stop all")).toMatchObject({ command: { type: "pause", all: true } });
+  expect(parseCommand("/RESUME  All ")).toMatchObject({ command: { type: "resume", all: true } });
 });
 
 test("知らないコマンドやパスは、ただの本文にする", () => {
@@ -29,7 +34,10 @@ test("書きかけの @ に、ルームのメンバーと全エージェント�
 });
 
 test("コマンドは、先頭に書いたときだけ補完する", () => {
-  expect(values("/re")).toEqual(["/resume", "/refill"]);
+  expect(values("/re")).toEqual(["/resume", "/resume all", "/refill"]);
+  expect(values("/stop")).toEqual(["/stop", "/stop all"]);
+  expect(values("/stop ")).toBeNull();
+  expect(values("/stop a")).toEqual(["/stop all"]);
   expect(values("a /re")).toBeNull();
 });
 

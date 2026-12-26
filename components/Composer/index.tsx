@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { applySuggestion, complete, parseCommand } from "../../chat/composer";
+import { applySuggestion, complete, parseCommand, type Command } from "../../chat/composer";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
 import { isComposing } from "../../chat/ime";
@@ -43,8 +43,8 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
   const submit = async () => {
     if (sending || text.trim() === "") return;
     const parsed = parseCommand(text);
-    if (parsed?.malformed) {
-      setNotice({ kind: "error", text: `/${parsed.command.name} の後には何も入力できません。コマンドだけを送信してください。` });
+    if (parsed && "malformed" in parsed) {
+      setNotice({ kind: "error", text: `/${parsed.malformed} の後に続く文字を認識できません。コマンドだけを送信してください。` });
       return;
     }
     if (text.length > BODY_MAX_LENGTH) {
@@ -54,12 +54,12 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
 
     // 返事を待つ間に別のルームへ移ると、この部品は消える。結果は client に書いておく。
     client.changeComposer(roomId, { sending: true, notice: null });
-    const outcome = parsed ? await runCommand(parsed.command.type) : await send();
+    const outcome = parsed ? await runCommand(parsed.command) : await send();
     client.changeComposer(roomId, { sending: false, ...outcome });
   };
 
-  const runCommand = async (type: "pause" | "resume" | "refill"): Promise<Partial<ComposerState>> => {
-    const result = await client.control(type, roomId);
+  const runCommand = async ({ type, all }: Command): Promise<Partial<ComposerState>> => {
+    const result = await client.control(type, all ? null : roomId);
     return result.ok ? { text: "" } : { notice: { kind: "error", text: explain(result.error) } };
   };
 

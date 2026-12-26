@@ -8,16 +8,9 @@ import type { Room } from "../../chat/types";
 import styles from "./index.module.css";
 
 export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
-  const { state, client, self, isAdmin, path } = useChat();
+  const { state, self, isAdmin, path } = useChat();
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const rooms = (state.rooms ?? []).filter((room) => !room.archived);
-
-  const toggleAll = async () => {
-    setError(null);
-    const result = await client.control(state.paused ? "resume" : "pause", null);
-    if (!result.ok) setError(explain(result.error));
-  };
 
   const roomLink = (room: Room) => (
     <li key={room.id}>
@@ -68,25 +61,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
           <span className={styles.name}>参加者</span>
           {self && <span className={styles.self}>@{self.handle}</span>}
         </Link>
-        {state.paused ? (
-          <>
-            <p className={styles.stopped}>全ルームを停止中</p>
-            {isAdmin && (
-              <button type="button" onClick={toggleAll}>
-                全ルームを再開
-              </button>
-            )}
-          </>
-        ) : (
-          <button type="button" className={styles.stop} onClick={toggleAll} disabled={state.status !== "online"}>
-            全ルームを停止
-          </button>
-        )}
-        {error && (
-          <p role="alert" className={styles.error}>
-            {error}
-          </p>
-        )}
+        {state.paused && <p className={styles.stopped}>全ルーム停止中</p>}
       </div>
     </nav>
   );
