@@ -7,6 +7,12 @@ import type { Workspace } from "../workspace";
 /** 人間の Credential を作る。 */
 export const access = (sub: string, email: string) => ({ kind: "access", sub, email }) as const;
 
+/** 成功した結果を取り出す。失敗していたら、その場でテストを落とす。 */
+export const unwrap = <T extends { ok: boolean }>(result: T) => {
+  if (!result.ok) throw new Error(JSON.stringify(result));
+  return result as Extract<T, { ok: true }>;
+};
+
 /**
  * テスト用に Workspace を用意する。`stub` を渡さなければ、空の Workspace を新しく作る。
  * ストレージはテストファイルの中で共有されるので、テスト同士が影響しないように別のインスタンスを使う。

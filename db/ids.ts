@@ -1,4 +1,8 @@
 import { incrementBase32, monotonicFactory } from "ulid";
+import * as v from "valibot";
+
+/** ULID の形をした文字列。 */
+export const Ulid = v.pipe(v.string(), v.regex(/^[0-9A-HJKMNP-TV-Z]{26}$/));
 
 const TIME_LENGTH = 10;
 

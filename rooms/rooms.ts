@@ -1,14 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
+import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
 import { SYSTEM_ID } from "../db/system";
 import { fail, ok } from "../result";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
-
-export const Ulid = v.pipe(v.string(), v.regex(/^[0-9A-HJKMNP-TV-Z]{26}$/));
 
 export const CreateRoomInput = v.object({
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64)),
@@ -52,5 +51,28 @@ export const setMember = (db: Db, actor: Participant, { roomId, participantId, m
         .run();
     }
     return ok({});
+  });
+};
+
+/** ルームの一覧。admin にはすべて、それ以外には参加しているルームだけを返す。 */
+export const listRooms = (db: Db, actor: Participant) => {
+  const memberships = db.select().from(schema.roomMembers).all();
+  const joined = memberships.filter((row) => row.participantId === actor.id).map((row) => row.roomId);
+  const rooms =
+    actor.role === "admin"
+      ? db.select().from(schema.rooms).all()
+      : joined.length > 0
+        ? db.select().from(schema.rooms).where(inArray(schema.rooms.id, joined)).all()
+        : [];
+
+  return ok({
+    rooms: rooms.map((room) => ({
+      id: room.id,
+      name: room.name,
+      paused: room.pausedAt !== null,
+      archived: room.archivedAt !== null,
+      joined: joined.includes(room.id),
+      members: memberships.filter((row) => row.roomId === room.id).map((row) => row.participantId),
+    })),
   });
 };

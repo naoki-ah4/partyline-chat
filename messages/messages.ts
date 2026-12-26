@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
+import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
 import { fail, ok } from "../result";
-import { Ulid } from "../rooms/rooms";
 import { expandMentions, parseMentions } from "./mentions";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;

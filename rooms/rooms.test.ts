@@ -67,3 +67,24 @@ test("メンバーの変更は admin だけ。system は入れられない", asy
   expect(await workspace.setMember(admin, { roomId, participantId: SYSTEM_ID, member: true })).toEqual({ ok: false, error: "forbidden" });
   expect(await workspace.setMember(admin, { roomId, participantId: roomId, member: true })).toEqual({ ok: false, error: "not_found" });
 });
+
+test("ルームの一覧。admin にはすべて、それ以外には参加しているルームだけ", async () => {
+  const { workspace, addAgent } = createWorkspace();
+  const me = (await workspace.whoami(admin))!;
+  const general = await workspace.createRoom(admin, { name: "general" });
+  const secret = await workspace.createRoom(admin, { name: "secret" });
+  if (!general.ok || !secret.ok) throw new Error("ルームを作れない");
+  const agent = await addAgent("hermes");
+  await workspace.setMember(admin, { roomId: general.room.id, participantId: agent.id, member: true });
+  await workspace.setMember(admin, { roomId: secret.room.id, participantId: me.id, member: false });
+
+  expect(await workspace.listRooms(admin)).toEqual({
+    ok: true,
+    rooms: [
+      { id: general.room.id, name: "general", paused: false, archived: false, joined: true, members: expect.arrayContaining([me.id, agent.id]) },
+      { id: secret.room.id, name: "secret", paused: false, archived: false, joined: false, members: [] },
+    ],
+  });
+  expect(await workspace.listRooms(agent.credential)).toMatchObject({ rooms: [{ name: "general", joined: true }] });
+  expect(await workspace.listRooms(guest)).toEqual({ ok: true, rooms: [] });
+});
