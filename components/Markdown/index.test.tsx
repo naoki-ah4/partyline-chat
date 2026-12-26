@@ -14,6 +14,15 @@ test("普通の Markdown を描画する", () => {
   expect(html).toContain('type="checkbox"');
 });
 
+test.each([
+  ["長い区切り線", "-".repeat(80)],
+  ["長い区切り線(*)", "*".repeat(80)],
+  ["罫線で書いた表", `\`\`\`\n+${"-".repeat(70)}+\n| a |\n+${"-".repeat(70)}+\n\`\`\``],
+  ["入れ子の箇条書き", "- a\n  - b\n    - c\n      - d"],
+])("普通の投稿にある記号では、文字のままにしない: %s", (_name, body) => {
+  expect(render(`## 結果\n\n${body}\n\n**成功**`)).toContain("<strong>成功</strong>");
+});
+
 test("HTML は文字のまま出し、危険なリンクは消す", () => {
   const html = render("<img src=x onerror=alert(1)> [a](javascript:alert(1))");
   expect(html).not.toContain("<img");
@@ -39,6 +48,8 @@ test.each([
   ["引用と箇条書きの入れ子", "> - ".repeat(5_000)],
   ["行ごとに深くなる箇条書き", Array.from({ length: 180 }, (_, depth) => `${" ".repeat(depth)}- a`).join("\n")],
   ["長い強調の記号", `${"*".repeat(10_000)}a${"*".repeat(9_999)}`],
+  ["大量の閉じ括弧", "!]".repeat(10_000)],
+  ["大量の見出し", "a\n=\n".repeat(5_000)],
   ["閉じない強調の記号", "*a_ ".repeat(5_000)],
   ["マスが膨大になる表", `${"|a".repeat(1_000)}|\n${"|-".repeat(1_000)}|\n${"|\n".repeat(1_000)}`],
   ["たくさんの中くらいの表", `${"|a".repeat(60)}|\n${"|-".repeat(60)}|\n${"|\n".repeat(60)}\n\n`.repeat(30)],

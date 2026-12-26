@@ -74,11 +74,14 @@ export const createChatClient = () => {
     return refreshing;
   };
 
-  const loadHistory = async (roomId: string, before?: string) => {
+  const loadHistory = async (roomId: string, before?: string): Promise<void> => {
     if (loading.has(roomId)) return;
     loading.add(roomId);
+    const base = state.timelines[roomId];
     const result = await connection.request<HistoryResult>({ type: "history", roomId, before, limit: HISTORY_LIMIT });
     loading.delete(roomId);
+    // 待っている間に、参加し直して手元の分が捨てられていれば、続きにはならない。最新から取り直す。
+    if (before && base?.loaded && !state.timelines[roomId]?.loaded) return loadHistory(roomId);
     if (result.ok) update(receiveHistory(state, roomId, result.messages, HISTORY_LIMIT));
     // 切れただけなら、繋ぎ直したときに取り直す。
     else if (result.error !== "disconnected" && result.error !== "not_connected") update(failHistory(state, roomId, result.error));

@@ -14,7 +14,7 @@ const components: Components = {
         {...props}
         onClick={(event) => {
           event.preventDefault();
-          document.getElementById(decodeURIComponent(event.currentTarget.hash.slice(1)))?.scrollIntoView({ block: "nearest" });
+          document.getElementById(event.currentTarget.hash.slice(1))?.scrollIntoView({ block: "nearest" });
         }}
       />
     ) : (

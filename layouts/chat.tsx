@@ -19,7 +19,7 @@ export const ChatLayout = ({ children }: { children: ReactNode }) => {
     const opener = document.activeElement as HTMLElement | null;
     side.current!.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing) setMenuOpen(false);
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) setMenuOpen(false);
     };
     // 広い画面では一覧がいつも出ている。開いたままにすると、本文を操作できなくなる。
     const wide = matchMedia("(min-width: 761px)");

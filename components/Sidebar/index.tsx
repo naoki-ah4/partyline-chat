@@ -113,8 +113,9 @@ const CreateRoomForm = ({ onClose, onCreated }: { onClose: () => void; onCreated
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
-    // 変換の取り消しでは閉じない。開いている一覧も、一緒には閉じない。
-    event.stopPropagation();
+    // レイアウトも Escape で一覧を閉じるので、ここで処理したことを伝える。
+    event.preventDefault();
+    // 変換の取り消しでは閉じない。
     if (!isComposing(event)) onClose();
   };
 
