@@ -31,7 +31,6 @@ test("停止すると、エージェント発では誰も起きない。人間�
   const { workspace, connect, roomId, hermes, claude, say, wake } = await setup();
   unwrap(await workspace.pause(guest, { roomId }));
   const toClaude = await connect(claude.credential);
-  await toClaude.next();
 
   expect(await say(hermes.credential, "@claude @naoki 聞こえる?")).toEqual({ mentioned: ["naoki"], suppressed: ["claude"] });
   expect(await wake()).toEqual({ wake_tokens: null, wake_updated_at: null });
@@ -55,8 +54,6 @@ test("操作は system のメッセージとして残る。人間に届き、エ
   const before = await wake();
   const toHuman = await connect(guest);
   const toHermes = await connect(hermes.credential);
-  await toHuman.next();
-  await toHermes.next();
 
   unwrap(await workspace.pause(hermes.credential, { roomId }));
 
@@ -77,7 +74,9 @@ test("同じ操作を繰り返しても、記録は増えない", async () => {
   for (let n = 0; n < 2; n++) unwrap(await workspace.pause(naoki, { roomId }));
   for (let n = 0; n < 2; n++) unwrap(await workspace.resume(naoki, { roomId }));
 
-  expect(await bodies(roomId)).toEqual(["@naoki がこのルームを停止した", "@naoki がこのルームを再開した"]);
+  for (let n = 0; n < 2; n++) unwrap(await workspace.pause(naoki, { roomId: null }));
+
+  expect(await bodies(roomId)).toEqual(["@naoki がこのルームを停止した", "@naoki がこのルームを再開した", "@naoki が全ルームを停止した"]);
 });
 
 test("回復すると、全エージェントの予算が満タンになる", async () => {
@@ -187,7 +186,6 @@ test.each([
 test("フレームで停止、再開、回復する。roomId を書き忘れても非常停止にはならない", async () => {
   const { connect, roomId, hermes } = await setup();
   const socket = await connect(hermes.credential);
-  await socket.next();
 
   socket.send({ type: "pause", id: 1 });
   expect(await socket.next()).toEqual({ type: "result", id: 1, result: { ok: false, error: "invalid" } });
@@ -197,7 +195,6 @@ test("フレームで停止、再開、回復する。roomId を書き忘れて�
   expect(await socket.next()).toEqual({ type: "result", id: 3, result: forbidden });
 
   const admin = await connect(naoki);
-  await admin.next();
   for (const [id, type] of [[4, "resume"], [5, "refill"]] as const) {
     admin.send({ type, id, roomId });
     expect(await admin.next()).toMatchObject({ type: "message", message: { author: { handle: "system" } } });

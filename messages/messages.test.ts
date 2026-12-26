@@ -141,3 +141,21 @@ test("履歴に出るのは、参加しているルームだけ", async () => {
   expect((await read(claude.credential)).map((message) => message.body)).toEqual(["general の話"]);
   expect(await workspace.history(claude.credential, { roomId: created.room.id, limit: 50 })).toEqual({ ok: false, error: "forbidden" });
 });
+
+test("51人以上へのメンションも保存できる", async () => {
+  const { sql, workspace, roomId, addAgent, say } = await setup();
+  const handles = Array.from({ length: 51 }, (_, n) => `bot-${n}`);
+  for (const handle of handles) await workspace.setMember(naoki, { roomId, participantId: (await addAgent(handle)).id, member: true });
+
+  const result = await say(naoki, handles.map((handle) => `@${handle}`).join(" "));
+
+  expect(result.mentioned).toHaveLength(51);
+  expect(await sql("SELECT count(*) AS n FROM mentions")).toEqual([{ n: 51 }]);
+});
+
+test("無効にされた参加者は、メンションの対象にならない", async () => {
+  const { workspace, hermes, say } = await setup();
+  await workspace.updateParticipant(naoki, { participantId: hermes.id, disabled: true });
+
+  expect(await say(naoki, "@hermes いる?")).toMatchObject({ mentioned: [], unresolved: ["hermes"] });
+});

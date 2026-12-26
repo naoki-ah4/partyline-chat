@@ -124,3 +124,11 @@ test("エージェントのプロフィールは admin が変える。本人に�
   expect(await workspace.updateProfile(guest, input)).toEqual({ ok: false, error: "forbidden" });
   expect(await workspace.updateProfile(admin, { participantId: SYSTEM_ID, displayName: "x" })).toEqual({ ok: false, error: "forbidden" });
 });
+
+test("無効にした admin は、最後の admin を降ろすときの頭数に入らない", async () => {
+  const { workspace, adminId, guestId } = await setup();
+  unwrap(await workspace.updateParticipant(admin, { participantId: guestId, role: "admin" }));
+  unwrap(await workspace.updateParticipant(admin, { participantId: guestId, disabled: true }));
+
+  expect(await workspace.updateParticipant(admin, { participantId: adminId, role: "member" })).toEqual({ ok: false, error: "conflict" });
+});

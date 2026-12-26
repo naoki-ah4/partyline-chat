@@ -48,8 +48,6 @@ test("予算を使い切ると、エージェントには届かなくなる。�
   const { sql, connect, hermes, claude, say } = await setup();
   const toClaude = await connect(claude.credential);
   const toHuman = await connect(naoki);
-  await toClaude.next();
-  await toHuman.next();
 
   expect(await say(hermes.credential, "@claude 1")).toMatchObject({ mentioned: ["claude"], suppressed: [] });
   expect(await say(hermes.credential, "@claude 2")).toMatchObject({ mentioned: ["claude"], suppressed: [] });
@@ -68,7 +66,7 @@ test("届かなかった分は、繋ぎ直しても届かない", async () => {
 
   const toClaude = await connect(claude.credential, first.id);
 
-  expect((await toClaude.drain()).map((frame: any) => frame.type)).toEqual(["hello"]);
+  expect(toClaude.opening.map((frame) => frame.type)).toEqual(["hello", "caught_up"]);
 });
 
 test("予算が足りなければ、先に書いた相手から足りる分だけ届ける", async () => {
@@ -81,8 +79,9 @@ test("予算が足りなければ、先に書いた相手から足りる分だ�
 test("人間へのメンションと自分へのメンションは、予算を使わない", async () => {
   const { hermes, say } = await setup();
 
-  for (let n = 0; n < 3; n++) await say(hermes.credential, "@naoki @hermes 報告");
-  await say(hermes.credential, "@claude @muse");
+  // 自分には届かないので、届いた宛先にも入らない。
+  for (let n = 0; n < 3; n++) expect(await say(hermes.credential, "@naoki @hermes 報告")).toMatchObject({ mentioned: ["naoki"], suppressed: [] });
+  expect(await say(hermes.credential, "@claude @muse")).toMatchObject({ mentioned: ["claude", "muse"], suppressed: [] });
 
   expect(await say(hermes.credential, "@claude @naoki")).toMatchObject({ mentioned: ["naoki"], suppressed: ["claude"] });
 });

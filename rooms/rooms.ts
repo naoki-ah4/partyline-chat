@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, max } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
 import { Ulid } from "../db/ids";
@@ -7,6 +7,7 @@ import * as schema from "../db/schema";
 import { readPausedAt } from "../db/settings";
 import { SYSTEM_ID } from "../db/system";
 import { fail, ok } from "../result";
+import { joinedRoomIds } from "./membership";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
 
@@ -45,7 +46,8 @@ export const setMember = (db: Db, actor: Participant, { roomId, participantId, m
     if (!room || !participant) return fail("not_found");
 
     if (member) {
-      tx.insert(schema.roomMembers).values({ roomId, participantId }).onConflictDoNothing().run();
+      const latest = tx.select({ id: max(schema.messages.id) }).from(schema.messages).get();
+      tx.insert(schema.roomMembers).values({ roomId, participantId, joinedAfterId: latest?.id }).onConflictDoNothing().run();
     } else {
       tx.delete(schema.roomMembers)
         .where(and(eq(schema.roomMembers.roomId, roomId), eq(schema.roomMembers.participantId, participantId)))
@@ -65,9 +67,7 @@ export const listRooms = (db: Db, actor: Participant) => {
   const rooms =
     actor.role === "admin"
       ? db.select().from(schema.rooms).all()
-      : joined.length > 0
-        ? db.select().from(schema.rooms).where(inArray(schema.rooms.id, joined)).all()
-        : [];
+      : db.select().from(schema.rooms).where(inArray(schema.rooms.id, joinedRoomIds(db, actor.id))).all();
 
   return ok({
     paused: readPausedAt(db) !== null,

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
 import { Ulid } from "../db/ids";
@@ -8,6 +8,7 @@ import { readPausedAt, writePausedAt } from "../db/settings";
 import { SYSTEM_ID } from "../db/system";
 import { fail, ok } from "../result";
 import { postponeRefill, refillRoom } from "./budget";
+import { isMember } from "./membership";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
 
@@ -30,12 +31,7 @@ const controllableRoom = (db: Db, actor: Participant, roomId: string) => {
   const room = db.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
   if (!room) return fail("not_found");
 
-  const member = db
-    .select()
-    .from(schema.roomMembers)
-    .where(and(eq(schema.roomMembers.roomId, roomId), eq(schema.roomMembers.participantId, actor.id)))
-    .get();
-  if (room.archivedAt !== null || (!member && actor.role !== "admin")) return fail("forbidden");
+  if (room.archivedAt !== null || (actor.role !== "admin" && !isMember(db, roomId, actor.id))) return fail("forbidden");
   return ok({ room });
 };
 

@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { safeParse, type InferOutput } from "valibot";
 import type { Credential } from "./auth/credential";
 import { generateToken, hashToken } from "./auth/token";
-import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf } from "./connection";
+import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf, FIRST_CURSOR } from "./connection";
 import { createIdGenerator, Ulid } from "./db/ids";
 import migrations from "./db/migrations";
 import { resolveParticipant, type Participant } from "./db/participants";
@@ -38,8 +38,7 @@ export class Workspace extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       await migrate(this.db, migrations);
       ensureSystemParticipant(this.db);
-      const last = this.db.select({ id: max(schema.messages.id) }).from(schema.messages).get();
-      this.nextId = createIdGenerator(last?.id ?? "");
+      this.nextId = createIdGenerator(this.latestMessageId() ?? "");
     });
     // 接続を保つための ping には、Durable Object を起こさずに返事をする。
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -53,18 +52,21 @@ export class Workspace extends DurableObject<Env> {
     const participant = credential && resolveParticipant(this.db, credential, this.nextId);
     if (!participant) return new Response("Unauthorized", { status: 401 });
 
+    // 接続を受け入れる前に、送るものをすべて用意する。途中で失敗しても、使われない接続が残らないように。
+    const after = safeParse(Ulid, new URL(request.url).searchParams.get("after"));
+    const missed = after.success ? missedBy(this.db, participant, after.output, CATCH_UP_LIMIT + 1) : [];
+    const more = missed.length > CATCH_UP_LIMIT;
+    const messages = toViews(this.db, missed.slice(0, CATCH_UP_LIMIT));
+    const latest = this.latestMessageId() ?? FIRST_CURSOR;
+    const cursor = more ? messages.at(-1)!.id : after.success && after.output > latest ? after.output : latest;
+
     const { 0: client, 1: server } = new WebSocketPair();
     // 誰の接続かはタグに持たせる。Credential は、フレームのたびに確かめ直すために添えておく。
     this.ctx.acceptWebSocket(server, [participant.id]);
     server.serializeAttachment(credential);
     this.send(server, { type: "hello", participant: { id: participant.id, kind: participant.kind, handle: participant.handle } });
-
-    const after = safeParse(Ulid, new URL(request.url).searchParams.get("after"));
-    if (after.success) {
-      for (const message of toViews(this.db, missedBy(this.db, participant, after.output, CATCH_UP_LIMIT))) {
-        this.send(server, { type: "message", message });
-      }
-    }
+    for (const message of messages) this.send(server, { type: "message", message });
+    this.send(server, { type: "caught_up", cursor, more });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -84,7 +86,14 @@ export class Workspace extends DurableObject<Env> {
     }
 
     const input = frame.output;
-    const result = this.handle(credential, input);
+    let result: ReturnType<typeof this.handle>;
+    try {
+      result = this.handle(credential, input);
+    } catch (error) {
+      // 返事をしないと、相手はいつまでも待つことになる。
+      console.error(error);
+      result = fail("internal");
+    }
     if (!result.ok && result.error === "unauthenticated") {
       ws.close(CLOSE_UNAUTHENTICATED, "unauthenticated");
       return;
@@ -177,8 +186,23 @@ export class Workspace extends DurableObject<Env> {
     return result;
   }
 
-  /** 保存したメッセージを、届ける相手の接続に送る。 */
+  private latestMessageId() {
+    return this.db.select({ id: max(schema.messages.id) }).from(schema.messages).get()?.id ?? null;
+  }
+
+  /**
+   * 保存したメッセージを、届ける相手の接続に送る。
+   * 保存は済んでいるので、ここで失敗しても操作の失敗にはしない。届かなかった分は、追いつきで取れる。
+   */
   private deliver(messageId: string) {
+    try {
+      this.broadcast(messageId);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  private broadcast(messageId: string) {
     const row = this.db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
     if (!row) return;
     const [message] = toViews(this.db, [row]);
@@ -218,6 +242,7 @@ export class Workspace extends DurableObject<Env> {
 
 type ServerFrame =
   | { type: "hello"; participant: Pick<Participant, "id" | "kind" | "handle"> }
+  | { type: "caught_up"; cursor: string; more: boolean }
   | { type: "message"; message: MessageView }
   | { type: "result"; id: string | number | null; result: object };
 

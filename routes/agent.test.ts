@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers";
+import { Hono } from "hono";
 import { beforeAll, expect, test } from "vitest";
 import { access, createWorkspace } from "../test/workspace";
 import { getWorkspace } from "../workspace";
 import { agent } from "./agent";
+import { requireAccess, type HumanEnv } from "./human";
 
 const naoki = access("sub-naoki", "naoki@example.com");
 const { workspace, sql, addAgent } = createWorkspace(getWorkspace(env));
@@ -93,4 +95,23 @@ test("エージェントは停止できる。再開のルートはない", async
   expect(await workspace.listRooms(naoki)).toMatchObject({ paused: true, rooms: [{ paused: true }] });
   expect((await send(`/api/rooms/${roomId}/resume`)).status).toBe(404);
   expect((await send("/api/resume")).status).toBe(404);
+});
+
+test("知らないパスは 404。後ろにある Access の検証には進まない", async () => {
+  const app = new Hono<HumanEnv>().route("/agent", agent).use(requireAccess);
+  const response = await app.request("/agent/api/unknown", { headers: { Authorization: `Bearer ${hermes.token}` } }, env);
+
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ ok: false, error: "not_found" });
+});
+
+test("JSON として読めない本文は 400", async () => {
+  const response = await agent.request(
+    "/api/messages",
+    { method: "POST", headers: { Authorization: `Bearer ${hermes.token}`, "Content-Type": "application/json" }, body: "{壊れた JSON" },
+    env,
+  );
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ ok: false, error: "invalid" });
 });

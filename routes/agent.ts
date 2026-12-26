@@ -7,7 +7,7 @@ import { Ulid } from "../db/ids";
 import { PostInput } from "../messages/messages";
 import { fail } from "../result";
 import { getWorkspace } from "../workspace";
-import { respond } from "./respond";
+import { respond, respondError } from "./respond";
 import { validate } from "./validate";
 
 /**
@@ -31,4 +31,7 @@ export const agent = new Hono<{ Bindings: Env; Variables: { credential: Credenti
   )
   .get("/ws", (c) => getWorkspace(c.env).fetch(withCredential(c.req.raw, c.var.credential)))
   .get("/api/rooms", async (c) => respond(c, await getWorkspace(c.env).listRooms(c.var.credential)))
-  .get("/api/participants", async (c) => respond(c, await getWorkspace(c.env).listParticipants(c.var.credential)));
+  .get("/api/participants", async (c) => respond(c, await getWorkspace(c.env).listParticipants(c.var.credential)))
+  // ここで止めないと、後ろに付けた Access の検証に進み、トークンが正しくても 401 になる。
+  .all("*", (c) => respond(c, fail("not_found")))
+  .onError(respondError);

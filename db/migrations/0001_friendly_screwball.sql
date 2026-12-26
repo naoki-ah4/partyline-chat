@@ -1,0 +1,1 @@
+ALTER TABLE `room_members` ADD `joined_after_id` text;

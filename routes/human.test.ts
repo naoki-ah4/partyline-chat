@@ -159,3 +159,18 @@ test("停止、再開、回復と、非常停止の操作", async () => {
   expect((await call("POST", "/resume")).status).toBe(200);
   expect(await state()).toEqual({ all: false, room: false });
 });
+
+test("何も変えない変更は、成功にせず 400", async () => {
+  const { participant } = await (await call("POST", "/participants", { handle: "Dots" })).json<{ participant: { id: string; handle: string } }>();
+  expect(participant.handle).toBe("dots");
+
+  expect((await call("PATCH", `/participants/${participant.id}`, { disable: true })).status).toBe(400);
+  expect((await call("PATCH", `/participants/${participant.id}`, { disabled: true }, { Origin: ORIGIN, "Content-Type": "text/plain" })).status).toBe(400);
+  expect((await call("PATCH", `/participants/${participant.id}/profile`, {})).status).toBe(400);
+  expect((await call("PATCH", `/participants/${participant.id}`, { disabled: true })).status).toBe(200);
+});
+
+test("見つからないときは 404、重なるときは 409", async () => {
+  expect((await call("DELETE", "/tokens/01JG0000000000000000000000")).status).toBe(404);
+  expect((await call("POST", "/participants", { handle: "naoki" })).status).toBe(409);
+});

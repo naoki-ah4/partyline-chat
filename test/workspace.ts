@@ -35,7 +35,10 @@ export const createWorkspace = (stub?: DurableObjectStub<Workspace>) => {
     return { id, token, credential: { kind: "token", hash } as const };
   };
 
-  /** WebSocket で繋ぐ。`next()` は、届いたフレームを順に1つずつ返す。 */
+  /**
+   * WebSocket で繋ぐ。`opening` は、繋いだ直後に届く `hello` から `caught_up` まで。
+   * `next()` は、その後に届いたフレームを順に1つずつ返す。
+   */
   const connect = async (credential: Credential, after?: string) => {
     const url = `https://partyline.example.com/ws${after ? `?after=${after}` : ""}`;
     const response = await workspace.fetch(withCredential(new Request(url, { headers: { Upgrade: "websocket" } }), credential));
@@ -61,7 +64,9 @@ export const createWorkspace = (stub?: DurableObjectStub<Workspace>) => {
       await sql("SELECT 1");
       return frames.splice(0);
     };
-    return { ws, next, send, drain };
+    const opening = [await next()];
+    while (opening.at(-1).type !== "caught_up") opening.push(await next());
+    return { ws, opening, next, send, drain };
   };
 
   return { workspace, sql, addAgent, connect };

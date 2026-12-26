@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, exists, getTableColumns, gt, isNull, ne, or } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
@@ -32,16 +32,11 @@ export const recipientsOf = (db: Db, message: Message) => {
     .map(({ id }) => id);
 };
 
-/** `after` より後のメッセージのうち、この参加者に届けるはずだったものを古い順に返す。 */
+/**
+ * `after` より後のメッセージのうち、この参加者に届けるはずだったものを古い順に返す。
+ * ルームに参加する前のものは含めない。昔の一括指令で、あとから入ったエージェントを起こさないため。
+ */
 export const missedBy = (db: Db, reader: Participant, after: string, limit: number) => {
-  const joined = db
-    .select({ roomId: schema.roomMembers.roomId })
-    .from(schema.roomMembers)
-    .where(eq(schema.roomMembers.participantId, reader.id))
-    .all()
-    .map((row) => row.roomId);
-  if (joined.length === 0) return [];
-
   const addressed = or(
     eq(schema.messages.audience, "agents"),
     exists(
@@ -53,12 +48,13 @@ export const missedBy = (db: Db, reader: Participant, after: string, limit: numb
   );
 
   return db
-    .select()
+    .select(getTableColumns(schema.messages))
     .from(schema.messages)
+    .innerJoin(schema.roomMembers, and(eq(schema.roomMembers.roomId, schema.messages.roomId), eq(schema.roomMembers.participantId, reader.id)))
     .where(
       and(
-        inArray(schema.messages.roomId, joined),
         gt(schema.messages.id, after),
+        or(isNull(schema.roomMembers.joinedAfterId), gt(schema.messages.id, schema.roomMembers.joinedAfterId)),
         reader.kind === "human" ? undefined : and(ne(schema.messages.authorId, reader.id), addressed),
       ),
     )

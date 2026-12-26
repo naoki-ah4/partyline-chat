@@ -11,7 +11,7 @@ import { IssueTokenInput } from "../participants/tokens";
 import { fail } from "../result";
 import { CreateRoomInput } from "../rooms/rooms";
 import { getWorkspace } from "../workspace";
-import { respond } from "./respond";
+import { respond, respondError } from "./respond";
 import { validate } from "./validate";
 
 export type HumanEnv = { Bindings: Env; Variables: { credential: Credential; participant: Participant } };
@@ -23,13 +23,16 @@ export type HumanEnv = { Bindings: Env; Variables: { credential: Credential; par
 export const requireAccess = createMiddleware<HumanEnv>(async (c, next) => {
   const { ACCESS_TEAM_DOMAIN: teamDomain, ACCESS_AUD: aud } = c.env;
   // 設定がないときに素通しにならないよう、先に止める。
-  if (!teamDomain || !aud) return c.text("ACCESS_TEAM_DOMAIN と ACCESS_AUD が設定されていない", 500);
+  if (!teamDomain || !aud) {
+    console.error("ACCESS_TEAM_DOMAIN と ACCESS_AUD が設定されていない");
+    return respond(c, fail("internal"));
+  }
 
   const credential = await credentialFromAccess(c.req.raw, { teamDomain, aud });
-  if (!credential) return c.text("Unauthorized", 401);
+  if (!credential) return respond(c, fail("unauthenticated"));
 
   const participant = await getWorkspace(c.env).whoami(credential);
-  if (!participant) return c.text("Forbidden", 403);
+  if (!participant) return respond(c, fail("forbidden"));
 
   c.set("credential", credential);
   c.set("participant", participant);
@@ -47,6 +50,13 @@ const requireSameOrigin = createMiddleware(async (c, next) => {
   await next();
 });
 
+/**
+ * 一部の項目だけを変えるときの入力。知らない項目があるか、1つも項目がなければ通さない。
+ * 名前の書き間違いや Content-Type の付け忘れが、何も変えないまま成功になるのを防ぐ。
+ */
+const changes = <Entries extends v.ObjectEntries>(entries: Entries) =>
+  v.pipe(v.strictObject(entries), v.check((input) => Object.keys(input).length > 0));
+
 const participantParam = validate("param", v.object({ participantId: Ulid }));
 const roomParam = validate("param", v.object({ roomId: Ulid }));
 const memberParam = validate("param", v.object({ roomId: Ulid, participantId: Ulid }));
@@ -59,10 +69,10 @@ export const human = new Hono<HumanEnv>()
   .post("/api/participants", validate("json", CreateParticipantInput), async (c) =>
     respond(c, await getWorkspace(c.env).createParticipant(c.var.credential, c.req.valid("json"))),
   )
-  .patch("/api/participants/:participantId", participantParam, validate("json", v.omit(UpdateParticipantInput, ["participantId"])), async (c) =>
+  .patch("/api/participants/:participantId", participantParam, validate("json", changes(v.omit(UpdateParticipantInput, ["participantId"]).entries)), async (c) =>
     respond(c, await getWorkspace(c.env).updateParticipant(c.var.credential, { ...c.req.valid("json"), ...c.req.valid("param") })),
   )
-  .patch("/api/participants/:participantId/profile", participantParam, validate("json", v.omit(UpdateProfileInput, ["participantId"])), async (c) =>
+  .patch("/api/participants/:participantId/profile", participantParam, validate("json", changes(v.omit(UpdateProfileInput, ["participantId"]).entries)), async (c) =>
     respond(c, await getWorkspace(c.env).updateProfile(c.var.credential, { ...c.req.valid("json"), ...c.req.valid("param") })),
   )
   .post("/api/participants/:participantId/tokens", participantParam, validate("json", v.omit(IssueTokenInput, ["participantId"])), async (c) =>
@@ -92,4 +102,5 @@ export const human = new Hono<HumanEnv>()
   )
   .delete("/api/rooms/:roomId/members/:participantId", memberParam, async (c) =>
     respond(c, await getWorkspace(c.env).setMember(c.var.credential, { ...c.req.valid("param"), member: false })),
-  );
+  )
+  .onError(respondError);

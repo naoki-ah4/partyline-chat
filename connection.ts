@@ -7,6 +7,7 @@ import { PauseInput, RefillInput, ResumeInput } from "./rooms/control";
 //
 // サーバーから:
 //   { type: "hello", participant }     接続した直後に1回
+//   { type: "caught_up", cursor, more } hello と追いつきの後に1回。cursor は、次に繋ぐときの after に使う ID
 //   { type: "message", message }       届けるメッセージ。形は history が返すものと同じ
 //   { type: "result", id, result }     クライアントのフレームへの返事。id は送られてきたものをそのまま返す
 // クライアントから:
@@ -16,6 +17,7 @@ import { PauseInput, RefillInput, ResumeInput } from "./rooms/control";
 //   { type: "refill", id, roomId }
 //
 // 接続するときに `?after=<メッセージ ID>` を付けると、それより後に届くはずだった分を先に送る。
+// caught_up の more が true なら、まだ続きがある。cursor を after に付けて繋ぎ直すと、続きから届く。
 
 /** Worker が Durable Object に Credential を渡すためのヘッダー。外から来た同名のヘッダーは、Worker が必ず上書きする。 */
 const CREDENTIAL_HEADER = "X-Partyline-Credential";
@@ -42,8 +44,11 @@ export const ClientFrame = v.variant("type", [
   v.object({ type: v.literal("refill"), id: FrameId, ...RefillInput.entries }),
 ]);
 
-/** 接続のたびに、追いつきで送る件数の上限。足りない分は history で取る。 */
+/** 接続のたびに、追いつきで送る件数の上限。足りない分は、繋ぎ直して続きを取る。 */
 export const CATCH_UP_LIMIT = 200;
+
+/** どの ID よりも小さい ID。まだメッセージが1つもないときの cursor に使う。 */
+export const FIRST_CURSOR = "0".repeat(26);
 
 /** 認証できなくなった接続を閉じるときのコード。 */
 export const CLOSE_UNAUTHENTICATED = 4401;

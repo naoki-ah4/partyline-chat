@@ -75,6 +75,8 @@ export const roomMembers = sqliteTable(
     wakeTokens: real("wake_tokens"),
     /** wakeTokens を最後に計算した時刻。時間回復の起点。 */
     wakeUpdatedAt: integer("wake_updated_at"),
+    /** 参加した時点で最新だったメッセージの ID。追いつきでは、これより後だけを届ける。NULL なら制限なし。 */
+    joinedAfterId: text("joined_after_id"),
   },
   (t) => [primaryKey({ columns: [t.roomId, t.participantId] })],
 );

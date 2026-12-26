@@ -9,7 +9,7 @@ import { fail, ok } from "../result";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
 
-const Handle = v.pipe(v.string(), v.check(isValidHandle));
+const Handle = v.pipe(v.string(), v.toLowerCase(), v.check(isValidHandle));
 const DisplayName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64));
 const Description = v.pipe(v.string(), v.maxLength(2000));
 const AvatarUrl = v.pipe(v.string(), v.url(), v.startsWith("https://"), v.maxLength(2048));

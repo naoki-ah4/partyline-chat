@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
 import { Ulid } from "../db/ids";
@@ -7,11 +7,14 @@ import * as schema from "../db/schema";
 import { readPausedAt } from "../db/settings";
 import { fail, ok } from "../result";
 import { refillRoom, spend } from "../rooms/budget";
+import { isMember, joinedRoomIds } from "../rooms/membership";
 import { expandMentions, parseMentions } from "./mentions";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
 
 const BODY_MAX_LENGTH = 20_000;
+// SQLite に1回で渡せるパラメータは100個まで。mentions は1行で2個使う。
+const MENTIONS_PER_INSERT = 50;
 const HISTORY_DEFAULT_LIMIT = 50;
 const HISTORY_MAX_LIMIT = 200;
 
@@ -66,16 +69,17 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
     tx.insert(schema.messages)
       .values({ id, roomId, authorId: author.id, audience: author.kind === "human" && parsed.broadcast ? "agents" : "room", body: parsed.body })
       .run();
-    if (mentioned.length > 0) {
+    for (let start = 0; start < mentioned.length; start += MENTIONS_PER_INSERT) {
       tx.insert(schema.mentions)
-        .values(mentioned.map((participantId) => ({ participantId, messageId: id })))
+        .values(mentioned.slice(start, start + MENTIONS_PER_INSERT).map((participantId) => ({ participantId, messageId: id })))
         .run();
     }
 
     const named = (participantId: string) => ({ id: participantId, handle: byId.get(participantId)!.handle });
     return ok({
       id,
-      mentioned: mentioned.map(named),
+      // エージェントには自分が書いたものを届けないので、自分へのメンションは「届いた宛先」に含めない。
+      mentioned: mentioned.filter((participantId) => author.kind === "human" || participantId !== author.id).map(named),
       unresolved: parsed.unresolved,
       suppressed: suppressed.map(named),
     });
@@ -87,23 +91,14 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
  * 本文の `<@参加者ID>` は、今の handle に展開して返す。
  */
 export const history = (db: Db, reader: Participant, { roomId, after, before, limit }: v.InferOutput<typeof HistoryInput>) => {
-  const joined = db
-    .select({ roomId: schema.roomMembers.roomId })
-    .from(schema.roomMembers)
-    .where(eq(schema.roomMembers.participantId, reader.id))
-    .all()
-    .map((row) => row.roomId);
-  if (roomId && !joined.includes(roomId)) return fail("forbidden");
-
-  const roomIds = roomId ? [roomId] : joined;
-  if (roomIds.length === 0) return ok({ messages: [] });
+  if (roomId && !isMember(db, roomId, reader.id)) return fail("forbidden");
 
   const rows = db
     .select()
     .from(schema.messages)
     .where(
       and(
-        inArray(schema.messages.roomId, roomIds),
+        roomId ? eq(schema.messages.roomId, roomId) : inArray(schema.messages.roomId, joinedRoomIds(db, reader.id)),
         after ? gt(schema.messages.id, after) : undefined,
         before ? lt(schema.messages.id, before) : undefined,
       ),
@@ -130,11 +125,13 @@ export const toViews = (db: Db, rows: Message[]) => {
   );
   const named = (id: string) => ({ id, handle: handles.get(id)! });
 
+  // ID は1つの JSON にまとめて渡す。1つずつ渡すと、パラメータの上限(100個)を超える。
+  const ids = JSON.stringify(rows.map((row) => row.id));
   const mentionsByMessage = Map.groupBy(
     db
       .select()
       .from(schema.mentions)
-      .where(inArray(schema.mentions.messageId, rows.map((row) => row.id)))
+      .where(inArray(schema.mentions.messageId, sql`(SELECT value FROM json_each(${ids}))`))
       .all(),
     (mention) => mention.messageId,
   );
