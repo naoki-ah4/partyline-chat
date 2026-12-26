@@ -8,11 +8,11 @@ import { readPausedAt } from "../db/settings";
 import { fail, ok } from "../result";
 import { refillRoom, spend } from "../rooms/budget";
 import { isMember, joinedRoomIds } from "../rooms/membership";
+import { BODY_MAX_LENGTH } from "./limits";
 import { expandMentions, parseMentions } from "./mentions";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
 
-const BODY_MAX_LENGTH = 20_000;
 // SQLite に1回で渡せるパラメータは100個まで。mentions は1行で2個使う。
 const MENTIONS_PER_INSERT = 50;
 const HISTORY_DEFAULT_LIMIT = 50;

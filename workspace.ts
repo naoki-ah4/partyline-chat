@@ -240,7 +240,7 @@ export class Workspace extends DurableObject<Env> {
   }
 }
 
-type ServerFrame =
+export type ServerFrame =
   | { type: "hello"; participant: Pick<Participant, "id" | "kind" | "handle"> }
   | { type: "caught_up"; cursor: string; more: boolean }
   | { type: "message"; message: MessageView }

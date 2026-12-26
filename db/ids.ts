@@ -4,6 +4,9 @@ import * as v from "valibot";
 /** ULID の形をした文字列。 */
 export const Ulid = v.pipe(v.string(), v.regex(/^[0-9A-HJKMNP-TV-Z]{26}$/));
 
+/** サーバー自身を表す参加者の ID。ULID として発行されることのない値。 */
+export const SYSTEM_ID = "00000000000000000000000000";
+
 const TIME_LENGTH = 10;
 
 /**

@@ -1,11 +1,10 @@
 import { and, eq, inArray, max } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
-import { Ulid } from "../db/ids";
+import { SYSTEM_ID, Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
 import { readPausedAt } from "../db/settings";
-import { SYSTEM_ID } from "../db/system";
 import { fail, ok } from "../result";
 import { joinedRoomIds } from "./membership";
 

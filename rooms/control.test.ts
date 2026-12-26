@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SYSTEM_ID } from "../db/system";
+import { SYSTEM_ID } from "../db/ids";
 import { access, createWorkspace, unwrap } from "../test/workspace";
 
 const naoki = access("sub-naoki", "naoki@example.com");

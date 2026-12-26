@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SYSTEM_ID } from "./db/system";
+import { SYSTEM_ID } from "./db/ids";
 import { createWorkspace } from "./test/workspace";
 
 test("起動するとすべてのテーブルができる", async () => {
