@@ -16,6 +16,8 @@ export const participants = sqliteTable(
     handle: text().notNull().unique(),
     /** Cloudflare Access の sub。human のみ。 */
     accessSub: text("access_sub").unique(),
+    /** Cloudflare Access の email。human のみ。sub で見つからないときの照合に使い、見つかれば sub を更新する。 */
+    email: text().unique(),
     disabledAt: integer("disabled_at"),
   },
   (t) => [

@@ -36,6 +36,7 @@ CREATE TABLE `participants` (
 	`role` text DEFAULT 'member' NOT NULL,
 	`handle` text NOT NULL,
 	`access_sub` text,
+	`email` text,
 	`disabled_at` integer,
 	CONSTRAINT "participants_kind" CHECK("participants"."kind" IN ('human', 'agent')),
 	CONSTRAINT "participants_role" CHECK("participants"."role" IN ('admin', 'member')),
@@ -44,6 +45,7 @@ CREATE TABLE `participants` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `participants_handle_unique` ON `participants` (`handle`);--> statement-breakpoint
 CREATE UNIQUE INDEX `participants_access_sub_unique` ON `participants` (`access_sub`);--> statement-breakpoint
+CREATE UNIQUE INDEX `participants_email_unique` ON `participants` (`email`);--> statement-breakpoint
 CREATE TABLE `profiles` (
 	`participant_id` text PRIMARY KEY NOT NULL,
 	`display_name` text NOT NULL,

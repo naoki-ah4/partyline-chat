@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b3ac91f2-9ff9-4777-8c82-6e5a06cacdc8",
+  "id": "ea8fa7d0-0fbe-490e-813c-d438753384a7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "attachments": {
@@ -276,6 +276,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "disabled_at": {
           "name": "disabled_at",
           "type": "integer",
@@ -296,6 +303,13 @@
           "name": "participants_access_sub_unique",
           "columns": [
             "access_sub"
+          ],
+          "isUnique": true
+        },
+        "participants_email_unique": {
+          "name": "participants_email_unique",
+          "columns": [
+            "email"
           ],
           "isUnique": true
         }
