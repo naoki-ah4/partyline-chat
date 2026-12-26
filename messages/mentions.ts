@@ -5,8 +5,10 @@ const ID = "[0-9A-HJKMNP-TV-Z]{26}";
 
 // 1: インラインコード  2: <@参加者ID>  3: @handle
 // @ の直前がメールアドレスの一部になりうる文字のときは、メンションとして拾わない。
-const INLINE = new RegExp(`((\`+)[^\\n]*?\\2)|<@(${ID})>|(?<![A-Za-z0-9_.+@-])@([A-Za-z0-9_-]+)`, "g");
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// バッククォートの並びは、途中で区切らずひとまとまりとして扱う。区切り方を総当たりさせると、長い本文で処理が終わらなくなる。
+const INLINE = new RegExp(`((?<!\`)(\`+)(?!\`)[^\\n]*?(?<!\`)\\2(?!\`))|<@(${ID})>|(?<![A-Za-z0-9_.+@-])@([A-Za-z0-9_-]+)`, "g");
+// 引用と箇条書きの中の柵も拾う。同じ行で閉じている ``` は、柵ではなくインラインコード。
+const FENCE = /^(?:\s|>|[-*+]\s|\d+[.)]\s)*(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/;
 
 /** コードブロックとインラインコードを除いた部分に、置き換えを適用する。 */
 const replaceOutsideCode = (body: string, replace: (match: { id?: string; handle?: string; text: string }) => string) => {
@@ -14,9 +16,9 @@ const replaceOutsideCode = (body: string, replace: (match: { id?: string; handle
   return body
     .split("\n")
     .map((line) => {
-      const marker = line.match(FENCE)?.[1];
+      const [, marker, rest = ""] = line.match(FENCE) ?? [];
       if (fence) {
-        if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+        if (marker && marker[0] === fence[0] && marker.length >= fence.length && rest.trim() === "") fence = null;
         return line;
       }
       if (marker) {
@@ -61,7 +63,7 @@ export const parseMentions = (body: string, members: ReadonlyMap<string, string>
       return text;
     }
     // 文末の「@hermes-」のように、続く記号まで拾ってしまった分は切り離して探す。
-    const trimmed = name.replace(/[-_]+$/, "");
+    const trimmed = name.replace(/(?<![-_])[-_]+$/, "");
     const found = [name, trimmed].find((candidate) => members.has(candidate));
     if (!found) {
       unresolved.add(name);
