@@ -7,24 +7,51 @@ const ID = "[0-9A-HJKMNP-TV-Z]{26}";
 // @ の直前がメールアドレスの一部になりうる文字のときは、メンションとして拾わない。
 // バッククォートの並びは、途中で区切らずひとまとまりとして扱う。区切り方を総当たりさせると、長い本文で処理が終わらなくなる。
 const INLINE = new RegExp(`((?<!\`)(\`+)(?!\`)[^\\n]*?(?<!\`)\\2(?!\`))|<@(${ID})>|(?<![A-Za-z0-9_.+@-])@([A-Za-z0-9_-]+)`, "g");
-// 引用と箇条書きの中の柵も拾う。同じ行で閉じている ``` は、柵ではなくインラインコード。
-const FENCE = /^(?:\s|>|[-*+]\s|\d+[.)]\s)*(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/;
+// コードブロックの始まり。1: 引用や箇条書きの記号と字下げ  2: 柵
+// 同じ行で閉じている ``` は、柵ではなくインラインコード。
+const FENCE_OPEN = /^((?:\s|>|[-*+]\s|\d+[.)]\s)*)(`{3,}(?!`)(?![^\n]*`)|~{3,}(?!~))/;
+// コードブロックの終わり。柵のほかには何も書けない。
+const FENCE_CLOSE = /^([\s>]*)(`{3,}(?!`)|~{3,}(?!~))\s*$/;
+
+type Fence = {
+  marker: string;
+  /** 引用の中で始まったか。 */
+  quoted: boolean;
+  /** 箇条書きの中で始まったときの、中身の字下げ。箇条書きでなければ 0。 */
+  indent: number;
+};
+
+const openFence = (line: string): Fence | null => {
+  const match = line.match(FENCE_OPEN);
+  if (!match) return null;
+  const [, prefix, marker] = match as unknown as [string, string, string];
+  const quoted = prefix.includes(">");
+  return { marker, quoted, indent: !quoted && prefix.trim() !== "" ? prefix.length : 0 };
+};
+
+const closesFence = (line: string, fence: Fence) => {
+  const match = line.match(FENCE_CLOSE);
+  if (!match) return false;
+  const [, prefix, marker] = match as unknown as [string, string, string];
+  return marker[0] === fence.marker[0] && marker.length >= fence.marker.length && prefix.includes(">") === fence.quoted;
+};
+
+/** 引用や箇条書きが終わったか。その中で始まったコードブロックは、閉じていなくてもそこで終わる。 */
+const leavesContainer = (line: string, fence: Fence) =>
+  fence.quoted ? !/^\s*>/.test(line) : line.trim() !== "" && line.search(/\S/) < fence.indent;
 
 /** コードブロックとインラインコードを除いた部分に、置き換えを適用する。 */
 const replaceOutsideCode = (body: string, replace: (match: { id?: string; handle?: string; text: string }) => string) => {
-  let fence: string | null = null;
+  let fence: Fence | null = null;
   return body
     .split("\n")
     .map((line) => {
-      const [, marker, rest = ""] = line.match(FENCE) ?? [];
-      if (fence) {
-        if (marker && marker[0] === fence[0] && marker.length >= fence.length && rest.trim() === "") fence = null;
+      if (fence && !leavesContainer(line, fence)) {
+        if (closesFence(line, fence)) fence = null;
         return line;
       }
-      if (marker) {
-        fence = marker;
-        return line;
-      }
+      fence = openFence(line);
+      if (fence) return line;
       return line.replace(INLINE, (text, code, _ticks, id, handle) => (code ? text : replace({ id, handle, text })));
     })
     .join("\n");

@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, max, ne } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
 import { Ulid } from "../db/ids";
@@ -126,6 +126,12 @@ export const updateParticipant = (
         .where(and(eq(schema.participants.role, "admin"), isNull(schema.participants.disabledAt), ne(schema.participants.id, participantId)))
         .get();
       if (!another) return fail("conflict");
+    }
+
+    // 無効だった間の一括指令で、あとから起こさないようにする。
+    if (target.disabledAt !== null && next.disabledAt === null) {
+      const latest = tx.select({ id: max(schema.messages.id) }).from(schema.messages).get();
+      tx.update(schema.roomMembers).set({ joinedAfterId: latest?.id }).where(eq(schema.roomMembers.participantId, participantId)).run();
     }
 
     const participant = tx.update(schema.participants).set(next).where(eq(schema.participants.id, participantId)).returning().get();

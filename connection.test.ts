@@ -148,6 +148,17 @@ test("ルームに入る前の一括指令では、追いつきでも起こさ�
   expect(unwrap(await workspace.history(muse.credential, { roomId, limit: 50 })).messages).toHaveLength(4);
 });
 
+test("無効にされていた間の一括指令では、戻したあとも起こされない", async () => {
+  const { workspace, connect, hermes, say } = await setup();
+  const seen = await say(naoki, "@hermes 最初");
+  unwrap(await workspace.updateParticipant(naoki, { participantId: hermes.id, disabled: true }));
+  await say(naoki, "@agents 無効の間の指令");
+  unwrap(await workspace.updateParticipant(naoki, { participantId: hermes.id, disabled: false }));
+  const fresh = await say(naoki, "@agents 新しい指令");
+
+  expect(caughtUp(await connect(hermes.credential, seen))).toEqual([fresh]);
+});
+
 test("溜まった分が多ければ200件で区切り、cursor で続きを取れる", async () => {
   const { connect, workspace, hermes, say } = await setup();
   const ids: string[] = [];
