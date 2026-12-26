@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ea8fa7d0-0fbe-490e-813c-d438753384a7",
+  "id": "e6297b3e-b1b7-4a7b-a167-2aae568fa441",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "attachments": {
@@ -320,15 +320,15 @@
       "checkConstraints": {
         "participants_kind": {
           "name": "participants_kind",
-          "value": "\"participants\".\"kind\" IN ('human', 'agent')"
+          "value": "\"participants\".\"kind\" IN ('human', 'agent', 'system')"
         },
         "participants_role": {
           "name": "participants_role",
           "value": "\"participants\".\"role\" IN ('admin', 'member')"
         },
-        "participants_agent_not_admin": {
-          "name": "participants_agent_not_admin",
-          "value": "NOT (\"participants\".\"kind\" = 'agent' AND \"participants\".\"role\" = 'admin')"
+        "participants_admin_is_human": {
+          "name": "participants_admin_is_human",
+          "value": "\"participants\".\"role\" <> 'admin' OR \"participants\".\"kind\" = 'human'"
         }
       }
     },

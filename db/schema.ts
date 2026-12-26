@@ -9,8 +9,9 @@ export const participants = sqliteTable(
   "participants",
   {
     id: text().primaryKey(),
-    kind: text({ enum: ["human", "agent"] }).notNull(),
-    /** agent は admin になれない。最後の admin は降格も無効化もできない。 */
+    /** system は停止や回復などの記録を書く、サーバー自身。1行だけあり、認証はできない。 */
+    kind: text({ enum: ["human", "agent", "system"] }).notNull(),
+    /** admin になれるのは human だけ。最後の admin は降格も無効化もできない。 */
     role: text({ enum: ["admin", "member"] }).notNull().default("member"),
     /** メンション用。小文字の英数字と - _ のみ、32文字まで。予約語(all, agents, everyone, here)は不可。 */
     handle: text().notNull().unique(),
@@ -21,9 +22,9 @@ export const participants = sqliteTable(
     disabledAt: integer("disabled_at"),
   },
   (t) => [
-    check("participants_kind", sql`${t.kind} IN ('human', 'agent')`),
+    check("participants_kind", sql`${t.kind} IN ('human', 'agent', 'system')`),
     check("participants_role", sql`${t.role} IN ('admin', 'member')`),
-    check("participants_agent_not_admin", sql`NOT (${t.kind} = 'agent' AND ${t.role} = 'admin')`),
+    check("participants_admin_is_human", sql`${t.role} <> 'admin' OR ${t.kind} = 'human'`),
   ],
 );
 

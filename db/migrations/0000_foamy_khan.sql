@@ -38,9 +38,9 @@ CREATE TABLE `participants` (
 	`access_sub` text,
 	`email` text,
 	`disabled_at` integer,
-	CONSTRAINT "participants_kind" CHECK("participants"."kind" IN ('human', 'agent')),
+	CONSTRAINT "participants_kind" CHECK("participants"."kind" IN ('human', 'agent', 'system')),
 	CONSTRAINT "participants_role" CHECK("participants"."role" IN ('admin', 'member')),
-	CONSTRAINT "participants_agent_not_admin" CHECK(NOT ("participants"."kind" = 'agent' AND "participants"."role" = 'admin'))
+	CONSTRAINT "participants_admin_is_human" CHECK("participants"."role" <> 'admin' OR "participants"."kind" = 'human')
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `participants_handle_unique` ON `participants` (`handle`);--> statement-breakpoint

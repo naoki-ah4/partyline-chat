@@ -1,5 +1,5 @@
 import journal from './meta/_journal.json';
-import m0000 from './0000_orange_the_fallen.sql';
+import m0000 from './0000_foamy_khan.sql';
 
   export default {
     journal,
