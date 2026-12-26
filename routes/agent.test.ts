@@ -55,5 +55,8 @@ test.each([
   ["本文が空白だけ", { roomId: "01JG0000000000000000000000", body: "  \n" }],
   ["ルームの ID の形が違う", { roomId: "general", body: "やあ" }],
 ])("%s なら 400", async (_name, body) => {
-  expect((await postMessage(body, hermes.token)).status).toBe(400);
+  const response = await postMessage(body, hermes.token);
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ ok: false, error: "invalid" });
 });

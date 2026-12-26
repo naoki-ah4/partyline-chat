@@ -6,7 +6,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { clearAccessKeysCache } from "../auth/access";
 import { createWorkspace } from "../test/workspace";
 import { getWorkspace } from "../workspace";
-import { requireAccess, type HumanEnv } from "./human";
+import { agent } from "./agent";
+import { human, requireAccess, type HumanEnv } from "./human";
 
 const pair = (await crypto.subtle.generateKey(
   { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
@@ -16,7 +17,10 @@ const pair = (await crypto.subtle.generateKey(
 const publicJwk = { ...((await crypto.subtle.exportKey("jwk", pair.publicKey)) as HonoJsonWebKey), kid: "key-1" };
 const privateJwk = { ...((await crypto.subtle.exportKey("jwk", pair.privateKey)) as HonoJsonWebKey), kid: "key-1" };
 
-const app = new Hono<HumanEnv>().use(requireAccess).get("/", (c) => c.json(c.var.participant));
+const app = new Hono<HumanEnv>()
+  .use(requireAccess)
+  .get("/", (c) => c.json(c.var.participant))
+  .route("/human", human);
 
 const jwtFor = (sub: string, email: string) => {
   const now = Math.floor(Date.now() / 1000);
@@ -56,4 +60,66 @@ test("Access の設定がなければ、誰も通さずに 500", async () => {
   const headers = { "Cf-Access-Jwt-Assertion": await jwtFor("sub-naoki", "naoki@example.com") };
 
   expect((await get(headers, { ...env, ACCESS_AUD: "" })).status).toBe(500);
+});
+
+const ORIGIN = "https://partyline.example.com";
+
+/** naoki(admin)として `/human/api` を呼ぶ。 */
+const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { Origin: ORIGIN }) =>
+  app.request(
+    `${ORIGIN}/human/api${path}`,
+    {
+      method,
+      headers: { "Cf-Access-Jwt-Assertion": await jwtFor("sub-naoki", "naoki@example.com"), "Content-Type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    env,
+  );
+
+test("エージェントを作り、トークンを発行し、ルームに入れると、そのエージェントが投稿できる", async () => {
+  const { participant } = await (await call("POST", "/participants", { handle: "hermes" })).json<{ participant: { id: string } }>();
+  const { token } = await (await call("POST", `/participants/${participant.id}/tokens`, { label: "自宅" })).json<{ token: string }>();
+  const { room } = await (await call("POST", "/rooms", { name: "general" })).json<{ room: { id: string } }>();
+  expect((await call("PUT", `/rooms/${room.id}/members/${participant.id}`)).status).toBe(200);
+
+  const asAgent = (path: string, init: RequestInit = {}) =>
+    agent.request(path, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } }, env);
+  const rooms = await (await asAgent("/api/rooms")).json<{ rooms: { id: string; name: string }[] }>();
+  expect(rooms.rooms).toMatchObject([{ id: room.id, name: "general" }]);
+
+  const posted = await asAgent("/api/messages", { method: "POST", body: JSON.stringify({ roomId: room.id, body: "@naoki 繋がったよ" }) });
+  expect(await posted.json()).toMatchObject({ ok: true, mentioned: [{ handle: "naoki" }] });
+
+  expect((await call("DELETE", `/rooms/${room.id}/members/${participant.id}`)).status).toBe(200);
+  expect((await asAgent("/api/rooms")).status).toBe(200);
+  expect((await asAgent("/api/messages", { method: "POST", body: JSON.stringify({ roomId: room.id, body: "まだいる?" }) })).status).toBe(403);
+});
+
+test("参加者とプロフィールを変える", async () => {
+  const { participant } = await (await call("POST", "/participants", { handle: "muse" })).json<{ participant: { id: string } }>();
+
+  expect(await (await call("PATCH", `/participants/${participant.id}`, { handle: "muse-2" })).json()).toMatchObject({
+    participant: { handle: "muse-2" },
+  });
+  expect(await (await call("PATCH", `/participants/${participant.id}/profile`, { description: "絵を描く" })).json()).toMatchObject({
+    profile: { description: "絵を描く" },
+  });
+  expect((await call("PATCH", `/participants/${participant.id}`, { role: "admin" })).status).toBe(400);
+
+  const list = await (await call("GET", "/participants")).json<{ participants: { handle: string }[] }>();
+  expect(list.participants.map((row) => row.handle)).toContain("muse-2");
+});
+
+test("入力が合わなければ、どこが違うかを付けて 400", async () => {
+  const response = await call("POST", "/participants", { handle: "Not Valid" });
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ ok: false, error: "invalid", issues: [{ path: "handle" }] });
+  expect((await call("PATCH", "/participants/not-an-id", { handle: "x" })).status).toBe(400);
+});
+
+test("他のオリジンからの変更は通さない。読み取りは通す", async () => {
+  expect((await call("POST", "/rooms", { name: "evil" }, { Origin: "https://evil.example.com" })).status).toBe(403);
+  expect((await call("POST", "/rooms", { name: "evil" }, {})).status).toBe(403);
+  expect((await call("GET", "/rooms", undefined, {})).status).toBe(200);
 });

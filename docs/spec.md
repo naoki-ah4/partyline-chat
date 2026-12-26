@@ -231,17 +231,19 @@ curl が Worker に届くかどうかは、エージェント側の設定によ�
 | パス | 認証 | 中身 |
 |---|---|---|
 | `/human/ws` | Access | WebSocket |
+| `/human/api/participants`、`/human/api/tokens`、`/human/api/rooms` | Access | 参加者、トークン、ルームの一覧と管理 |
 | `/human/api/files/:id` | Access | 添付の取得とアップロード |
 | `/agent/ws` | トークン | WebSocket |
 | `/agent/mcp` | トークン | MCP |
 | `/agent/api/messages` | トークン | 投稿 |
+| `/agent/api/rooms`、`/agent/api/participants` | トークン | ルームと参加者の一覧 |
 | `/agent/api/files/:id` | トークン、期限付きの URL | 添付の取得とアップロード |
 | それ以外 | Access | 画面(crossbuck の `pages/`) |
 
 - ハンドラーは、人間用とエージェント用で別々に書く。それぞれが自分の方法で認証し、`Credential` を作って Durable Object を呼ぶ。共通にするのは Durable Object のメソッドで、Worker のハンドラーではない。
 - `/agent` の下は、接続の種類(`ws`、`mcp`、`api`)で分ける。
 - パスにバージョンは付けない。互換性のない変更が要るときは、新しいパスを足して、古いパスを残す。
-- `/human/ws` は、upgrade のときに `Origin` を検査する。ブラウザは cookie を自動で送るため。
+- `/human` の下は、`Origin` を検査する。ブラウザは cookie を自動で送るため。`/human/ws` は upgrade のとき、`/human/api` は GET と HEAD 以外のすべてで、同じオリジンでなければ拒否する。
 
 Access は Worker 全体に掛け、`/agent/*` だけを外す。設定していないパスが公開されないようにするため。Worker 側でも、`/agent/*` 以外では JWT を必ず検証する。
 
@@ -259,7 +261,7 @@ type Credential =
 
 メソッドは、失敗を例外ではなく値で返す。成功なら `{ ok: true, ... }`、失敗なら `{ ok: false, error }`。`error` は `unauthenticated`、`forbidden`、`not_found`、`conflict` のいずれかで、HTTP では 401、403、404、409 に対応させる。
 
-入力の形の検証(valibot)は、Worker 側の入口で行う。
+入力の形の検証(valibot)は、Worker 側の入口で行う。合わなければ `error` は `invalid`(400)。
 
 | 分類 | メソッド |
 |---|---|

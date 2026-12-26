@@ -1,8 +1,17 @@
+import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
+import * as v from "valibot";
 import { credentialFromAccess } from "../auth/access";
 import type { Credential } from "../auth/credential";
+import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
+import { CreateParticipantInput, UpdateParticipantInput, UpdateProfileInput } from "../participants/participants";
+import { IssueTokenInput } from "../participants/tokens";
+import { fail } from "../result";
+import { CreateRoomInput } from "../rooms/rooms";
 import { getWorkspace } from "../workspace";
+import { respond } from "./respond";
+import { validate } from "./validate";
 
 export type HumanEnv = { Bindings: Env; Variables: { credential: Credential; participant: Participant } };
 
@@ -25,3 +34,46 @@ export const requireAccess = createMiddleware<HumanEnv>(async (c, next) => {
   c.set("participant", participant);
   await next();
 });
+
+/**
+ * 状態を変えるリクエストは、同じオリジンの画面から来たものだけを通す。
+ * ブラウザは Access の cookie を自動で送るので、他のサイトから操作を送り込まれないようにする。
+ */
+const requireSameOrigin = createMiddleware(async (c, next) => {
+  const safe = c.req.method === "GET" || c.req.method === "HEAD";
+  if (!safe && c.req.header("Origin") !== new URL(c.req.url).origin) return respond(c, fail("forbidden"));
+  await next();
+});
+
+const participantParam = validate("param", v.object({ participantId: Ulid }));
+const memberParam = validate("param", v.object({ roomId: Ulid, participantId: Ulid }));
+
+/** 人間用のルート。`/human` に付ける。`requireAccess` の後ろに置くこと。 */
+export const human = new Hono<HumanEnv>()
+  .use(requireSameOrigin)
+  .get("/api/participants", async (c) => respond(c, await getWorkspace(c.env).listParticipants(c.var.credential)))
+  .post("/api/participants", validate("json", CreateParticipantInput), async (c) =>
+    respond(c, await getWorkspace(c.env).createParticipant(c.var.credential, c.req.valid("json"))),
+  )
+  .patch("/api/participants/:participantId", participantParam, validate("json", v.omit(UpdateParticipantInput, ["participantId"])), async (c) =>
+    respond(c, await getWorkspace(c.env).updateParticipant(c.var.credential, { ...c.req.valid("json"), ...c.req.valid("param") })),
+  )
+  .patch("/api/participants/:participantId/profile", participantParam, validate("json", v.omit(UpdateProfileInput, ["participantId"])), async (c) =>
+    respond(c, await getWorkspace(c.env).updateProfile(c.var.credential, { ...c.req.valid("json"), ...c.req.valid("param") })),
+  )
+  .post("/api/participants/:participantId/tokens", participantParam, validate("json", v.omit(IssueTokenInput, ["participantId"])), async (c) =>
+    respond(c, await getWorkspace(c.env).issueToken(c.var.credential, { ...c.req.valid("json"), ...c.req.valid("param") })),
+  )
+  .delete("/api/tokens/:tokenId", validate("param", v.object({ tokenId: Ulid })), async (c) =>
+    respond(c, await getWorkspace(c.env).revokeToken(c.var.credential, c.req.valid("param"))),
+  )
+  .get("/api/rooms", async (c) => respond(c, await getWorkspace(c.env).listRooms(c.var.credential)))
+  .post("/api/rooms", validate("json", CreateRoomInput), async (c) =>
+    respond(c, await getWorkspace(c.env).createRoom(c.var.credential, c.req.valid("json"))),
+  )
+  .put("/api/rooms/:roomId/members/:participantId", memberParam, async (c) =>
+    respond(c, await getWorkspace(c.env).setMember(c.var.credential, { ...c.req.valid("param"), member: true })),
+  )
+  .delete("/api/rooms/:roomId/members/:participantId", memberParam, async (c) =>
+    respond(c, await getWorkspace(c.env).setMember(c.var.credential, { ...c.req.valid("param"), member: false })),
+  );

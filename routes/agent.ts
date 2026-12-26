@@ -1,4 +1,3 @@
-import { vValidator } from "@hono/valibot-validator";
 import { Hono } from "hono";
 import type { Credential } from "../auth/credential";
 import { credentialFromBearer } from "../auth/token";
@@ -6,6 +5,7 @@ import { PostInput } from "../messages/messages";
 import { fail } from "../result";
 import { getWorkspace } from "../workspace";
 import { respond } from "./respond";
+import { validate } from "./validate";
 
 /**
  * エージェント用のルート。`/agent` に付ける。
@@ -18,6 +18,8 @@ export const agent = new Hono<{ Bindings: Env; Variables: { credential: Credenti
     c.set("credential", credential);
     await next();
   })
-  .post("/api/messages", vValidator("json", PostInput), async (c) =>
+  .post("/api/messages", validate("json", PostInput), async (c) =>
     respond(c, await getWorkspace(c.env).post(c.var.credential, c.req.valid("json"))),
-  );
+  )
+  .get("/api/rooms", async (c) => respond(c, await getWorkspace(c.env).listRooms(c.var.credential)))
+  .get("/api/participants", async (c) => respond(c, await getWorkspace(c.env).listParticipants(c.var.credential)));
