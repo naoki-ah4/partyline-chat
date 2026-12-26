@@ -14,3 +14,7 @@ export class Workspace extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(() => migrate(this.db, migrations));
   }
 }
+
+/** 唯一の Workspace を取得する。Durable Object を取るときは必ずここを通す。 */
+export const getWorkspace = (env: Env) =>
+  env.WORKSPACE.get(env.WORKSPACE.idFromName("default"), { locationHint: "apac" });
