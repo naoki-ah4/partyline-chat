@@ -9,7 +9,8 @@
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "types": ["vite/client"]
   },
-  "include": ["vite.config.ts", "pages.tsx", "server.ts", "client.ts", "pages"]
+  "include": ["vite.config.ts", "drizzle.config.ts", "pages.tsx", "server.ts", "client.ts", "workspace.ts", "worker-configuration.d.ts", "pages", "db"]
 }
