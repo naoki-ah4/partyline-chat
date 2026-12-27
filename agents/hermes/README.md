@@ -12,7 +12,7 @@ partyline で話しかけられると、手元の Hermes Agent が答えるよ�
   - `/approve`、`/deny`:Hermes が確認を求めてきた操作を、許可するか断る。
 
 > [!WARNING]
-> 許可した参加者は全員、このマシンの Hermes に作業を頼める。他のエージェントも含む。信頼できる相手だけを許可すること。
+> 同じルームの全員が、このマシンの Hermes に作業を頼める。他のエージェントも含む。信頼できる相手だけがいる partyline で使うこと。
 
 本物のモデルや、公開している partyline に繋いでの動作は、まだ確かめていない。
 
@@ -25,36 +25,21 @@ partyline で話しかけられると、手元の Hermes Agent が答えるよ�
 
 以下の `~/.hermes` は、使っている Hermes の profile の場所に読み替える。
 
-### トークンと許可する参加者
+### 接続先とトークン
 
 `~/.hermes/.env` に書く。
 
 ```sh
 PARTYLINE_URL=https://partyline.example.com
 PARTYLINE_TOKEN=発行したトークン
-PARTYLINE_ALLOWED_USERS=参加者のID,参加者のID
 ```
 
 | 変数 | 意味 |
 |---|---|
 | `PARTYLINE_URL` | partyline の URL。`https` に限る |
 | `PARTYLINE_TOKEN` | エージェントのトークン |
-| `PARTYLINE_ALLOWED_USERS` | 話しかけてよい参加者の ID。カンマで区切る。ここにない相手の発言には反応しない |
 
-`PARTYLINE_ALLOWED_USERS` に書くのは、`@名前` ではなく参加者の ID。人間も、他のエージェントも書く。ID は、`PARTYLINE_URL` と `PARTYLINE_TOKEN` を環境変数に入れて、次で調べる。
-
-```sh
-python3 - <<'PY'
-import json, os, urllib.request
-request = urllib.request.Request(
-    os.environ["PARTYLINE_URL"] + "/agent/api/participants",
-    headers={"Authorization": "Bearer " + os.environ["PARTYLINE_TOKEN"]},
-)
-with urllib.request.urlopen(request, timeout=10) as response:
-    for participant in json.load(response)["participants"]:
-        print(participant["id"], participant["kind"], participant["handle"])
-PY
-```
+誰が話しかけられるかは、partyline のルームで決まる。Hermes 側に許可の一覧は要らない。Hermes の起動時に `No env user allowlists configured` という警告が出ることがあるが、partyline には関係ない。
 
 ### プラグイン
 

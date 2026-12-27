@@ -10,6 +10,3 @@ requires_env:
   - name: PARTYLINE_TOKEN
     description: Partyline agent token
     password: true
-  - name: PARTYLINE_ALLOWED_USERS
-    description: Comma-separated trusted participant IDs
-    password: false
