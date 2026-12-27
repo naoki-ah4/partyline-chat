@@ -12,7 +12,7 @@ import { IconButton } from "../IconButton";
 import styles from "./index.module.css";
 
 /** 入力欄。`@` で宛先、`/` でコマンドを補完する。 */
-export const Composer = ({ roomId, members }: { roomId: string; members: ParticipantView[] }) => {
+export const Composer = ({ roomId, members, dm }: { roomId: string; members: ParticipantView[]; dm: boolean }) => {
   const { client, state } = useChat();
   const listId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -22,7 +22,7 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
   const [dismissed, setDismissed] = useState(false);
 
   const mentionable = members.filter((member) => !member.disabled && member.id !== state.me?.id);
-  const completion = dismissed || sending ? null : complete(text, caret, mentionable);
+  const completion = dismissed || sending ? null : complete(text, caret, mentionable, dm);
   const active = completion && Math.min(selected, completion.suggestions.length - 1);
 
   const write = (value: string, position: number) => {
@@ -49,6 +49,10 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
       setNotice({ kind: "error", text: `/${parsed.malformed} の後に続く文字を認識できません。コマンドだけを送信してください。` });
       return;
     }
+    if (parsed && dm && !parsed.command.all) {
+      setNotice({ kind: "error", text: `/${parsed.command.name} は DM では使用できません。` });
+      return;
+    }
     if (text.length > BODY_MAX_LENGTH) {
       setNotice({ kind: "error", text: `メッセージは${BODY_MAX_LENGTH.toLocaleString()}文字までです(現在${text.length.toLocaleString()}文字)。` });
       return;
@@ -69,13 +73,13 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
     const result = await client.post(roomId, text);
     if (!result.ok) {
       const text = explain(result.error, {
-        forbidden: "このルームには投稿できません。",
+        forbidden: dm ? "この DM には投稿できません。" : "このルームには投稿できません。",
         disconnected: "接続が切れたため、送信できたか確認できませんでした。再接続後に、メッセージが表示されているか確認してください。",
       });
       return { notice: { kind: "error", text } };
     }
     const unresolved = result.unresolved.map((name) => `@${name}`).join(" ");
-    return { text: "", notice: unresolved ? { kind: "info", text: `${unresolved} はこのルームにいないため、通知されませんでした。` } : null };
+    return { text: "", notice: unresolved ? { kind: "info", text: `${unresolved} はこの${dm ? " DM " : "ルーム"}にいないため、通知されませんでした。` } : null };
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

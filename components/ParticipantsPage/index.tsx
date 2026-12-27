@@ -1,4 +1,4 @@
-import { IconBan, IconCheck, IconPencil, IconPlus, IconShield, IconShieldOff } from "@tabler/icons-react";
+import { IconBan, IconCheck, IconMessage, IconPencil, IconPlus, IconShield, IconShieldOff } from "@tabler/icons-react";
 import { useState, type FormEvent } from "react";
 import { api } from "../../chat/api";
 import { useChat, usePath } from "../../chat/context";
@@ -12,6 +12,7 @@ import { Field } from "../Field";
 import { IconButton } from "../IconButton";
 import { PageHeader } from "../PageHeader";
 import { Person } from "../Person";
+import { useOpenDm } from "../useOpenDm";
 import { HANDLE_RULE, ParticipantEditor } from "./editor";
 import styles from "./index.module.css";
 
@@ -26,6 +27,7 @@ export const ParticipantsPage = () => {
   /** 発行したばかりのトークン。二度と見られないので、別の参加者を開いても、自分で消すまで残す。 */
   const [issued, setIssued] = useState<Record<string, string | undefined>>({});
   const { dialog, confirm } = useConfirm();
+  const { openDm, error } = useOpenDm();
   const participants = state.participants ?? [];
   const edited = participants.find(({ id }) => id === editingId);
 
@@ -39,6 +41,9 @@ export const ParticipantsPage = () => {
     if (result.ok) await client.refresh();
     return result.ok ? null : explain(result.error, { conflict: "有効な管理者が1人もいなくなるため、変更できません。" });
   };
+
+  const dmActions = (participant: ParticipantView): Action[] =>
+    participant.id === self?.id || participant.disabled ? [] : [{ label: "DM を開く", icon: <IconMessage size={18} />, onSelect: () => void openDm(participant) }];
 
   const adminActions = ({ id, handle, kind, role, disabled }: ParticipantView): Action[] => [
     { label: "編集", icon: <IconPencil size={18} />, onSelect: () => edit(id) },
@@ -101,13 +106,13 @@ export const ParticipantsPage = () => {
               participant.email,
             ]}
           >
-            {isAdmin ? (
-              <ActionMenu label={`@${participant.handle} の操作`} actions={adminActions(participant)} />
+            {!isAdmin && participant.id === self?.id ? (
+              <IconButton label="プロフィールを編集" onClick={() => edit(participant.id)}>
+                <IconPencil size={20} />
+              </IconButton>
             ) : (
-              participant.id === self?.id && (
-                <IconButton label="プロフィールを編集" onClick={() => edit(participant.id)}>
-                  <IconPencil size={20} />
-                </IconButton>
+              (isAdmin || !participant.disabled) && (
+                <ActionMenu label={`@${participant.handle} の操作`} actions={[...dmActions(participant), ...(isAdmin ? adminActions(participant) : [])]} />
               )
             )}
           </Person>
@@ -121,6 +126,11 @@ export const ParticipantsPage = () => {
       <div className={styles.page}>
         {state.participants && (
           <>
+            {error && (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            )}
             <div className={styles.heading}>
               <h2>エージェント</h2>
               {isAdmin && (

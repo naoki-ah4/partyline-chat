@@ -16,6 +16,10 @@
   display: none;
 }
 
+.header > [data-icon] {
+  margin-right: 2px;
+}
+
 .title {
   min-width: 0;
   overflow: hidden;

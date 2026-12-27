@@ -49,3 +49,9 @@ test("カーソルの位置に補完し、空白を1つ入れる", () => {
   expect(applySuggestion("@he 頼む", 3, 0, "@hermes")).toEqual({ text: "@hermes 頼む", caret: 8 });
   expect(applySuggestion("ねえ@he", 5, 2, "@hermes")).toEqual({ text: "ねえ@hermes ", caret: 10 });
 });
+
+test("DM では、ルームへのコマンドと全エージェント宛てを出さない", () => {
+  const inDm = (text: string) => complete(text, text.length, [members[0]!], true)?.suggestions.map(({ value }) => value) ?? null;
+  expect(inDm("/")).toEqual(["/stop all", "/resume all"]);
+  expect(inDm("@")).toEqual(["@hermes"]);
+});

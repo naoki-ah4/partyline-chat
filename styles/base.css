@@ -54,7 +54,7 @@ svg {
  * アイコンの隣の文字。フォントが上下に持つ余白は偏っていて、そのまま中央に揃えると文字だけがずれる。余白を除いて、文字そのものの中心を揃える。
  * 下に伸びる文字(g や y)が、はみ出しを隠す箱で切れないように、同じ幅の余白を足し直す。
  */
-svg + :is(span, h1) {
+:is(svg, [data-icon]) + :is(span, h1) {
   padding-block: 0.35em;
   text-box: trim-both cap alphabetic;
 }

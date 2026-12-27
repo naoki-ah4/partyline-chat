@@ -16,3 +16,14 @@
 .human {
   border-radius: 50%;
 }
+
+.small {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.small.human {
+  border-radius: 50%;
+}

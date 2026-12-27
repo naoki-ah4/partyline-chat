@@ -26,6 +26,11 @@
   color: var(--sub);
 }
 
+.error {
+  padding-top: 12px;
+  color: var(--danger);
+}
+
 .list {
   width: 100%;
   margin: 0;

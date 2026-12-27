@@ -71,6 +71,11 @@
   font-weight: 600;
 }
 
+/* アイコンの地の色は選択中の色と同じなので、変えないと輪郭が消える。 */
+.link[aria-current] [data-icon] {
+  background: var(--background);
+}
+
 .name {
   flex: 1;
   min-width: 0;

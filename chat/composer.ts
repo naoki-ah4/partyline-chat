@@ -37,15 +37,18 @@ type Mentionable = { handle: string; displayName: string; kind: string };
 
 const SUGGESTION_LIMIT = 8;
 
-/** カーソルの手前にある書きかけの `@名前` か、先頭の `/コマンド` に対する候補を返す。なければ null。 */
-export const complete = (text: string, caret: number, members: Mentionable[]): Completion | null => {
+/**
+ * カーソルの手前にある書きかけの `@名前` か、先頭の `/コマンド` に対する候補を返す。なければ null。
+ * DM では、全ルームへのコマンドと相手だけを出す。
+ */
+export const complete = (text: string, caret: number, members: Mentionable[], dm = false): Completion | null => {
   const before = text.slice(0, caret);
 
   // 空白だけでは候補を出さない。`/stop` を選んだ直後の Enter が、`/stop all` を選んでしまうため。
   const command = /^\/([a-z]*(?: +[a-z]+)?)$/i.exec(before);
   if (command) {
     const typed = command[1]!.toLowerCase().replace(/ +/, " ");
-    const suggestions = COMMANDS.filter(({ name }) => name.startsWith(typed)).map(({ name, description }) => ({
+    const suggestions = COMMANDS.filter(({ name, all }) => name.startsWith(typed) && (all || !dm)).map(({ name, description }) => ({
       value: `/${name}`,
       label: `/${name}`,
       description,
@@ -59,7 +62,7 @@ export const complete = (text: string, caret: number, members: Mentionable[]): C
   const typed = mention[1]!.toLowerCase();
   const candidates = [
     ...members.map(({ handle, displayName }) => ({ value: `@${handle}`, label: `@${handle}`, description: displayName === handle ? "" : displayName })),
-    ...(members.some(({ kind }) => kind === "agent") ? [{ value: "@agents", label: "@agents", description: "ルームの全エージェント" }] : []),
+    ...(!dm && members.some(({ kind }) => kind === "agent") ? [{ value: "@agents", label: "@agents", description: "ルームの全エージェント" }] : []),
   ];
   const suggestions = candidates
     .filter(({ value, description }) => value.slice(1).startsWith(typed) || (typed !== "" && description.toLowerCase().includes(typed)))
