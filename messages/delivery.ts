@@ -54,6 +54,7 @@ export const missedBy = (db: Db, reader: Participant, after: string, limit: numb
     .where(
       and(
         gt(schema.messages.id, after),
+        isNull(schema.messages.retractedAt),
         or(isNull(schema.roomMembers.joinedAfterId), gt(schema.messages.id, schema.roomMembers.joinedAfterId)),
         reader.kind === "human" ? undefined : and(ne(schema.messages.authorId, reader.id), addressed),
       ),

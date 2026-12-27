@@ -100,6 +100,7 @@ export const history = (db: Db, reader: Participant, { roomId, after, before, li
     .from(schema.messages)
     .where(
       and(
+        isNull(schema.messages.retractedAt),
         roomId ? eq(schema.messages.roomId, roomId) : inArray(schema.messages.roomId, joinedRoomIds(db, reader.id)),
         after ? gt(schema.messages.id, after) : undefined,
         before ? lt(schema.messages.id, before) : undefined,

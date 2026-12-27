@@ -1,7 +1,8 @@
-import { IconInfoCircle, IconSpeakerphone } from "@tabler/icons-react";
+import { IconArrowBackUp, IconInfoCircle, IconSpeakerphone } from "@tabler/icons-react";
 import { memo, useMemo } from "react";
 import { formatClock, sentAt } from "../../chat/time";
 import type { MessageView, ParticipantView } from "../../chat/types";
+import { ActionMenu } from "../ActionMenu";
 import { Avatar } from "../Avatar";
 import { Markdown } from "../Markdown";
 import styles from "./index.module.css";
@@ -12,9 +13,11 @@ type Props = {
   meId: string | undefined;
   /** 同じ人の続きの発言。名前とアイコンを省く。 */
   continued: boolean;
+  /** 取り消して書き直す。できないメッセージでは渡さない。 */
+  onRewrite?: (message: MessageView) => void;
 };
 
-export const Message = memo(({ message, author, meId, continued }: Props) => {
+export const Message = memo(({ message, author, meId, continued, onRewrite }: Props) => {
   const time = sentAt(message.id);
   const forMe = message.mentions.some(({ id }) => id === meId);
   const highlights = useMemo(
@@ -32,7 +35,7 @@ export const Message = memo(({ message, author, meId, continued }: Props) => {
   );
 
   return (
-    <li className={[styles.message, continued && styles.continued, forMe && styles.forMe].filter(Boolean).join(" ")}>
+    <li className={[styles.message, continued && styles.continued, forMe && styles.forMe, onRewrite && styles.editable].filter(Boolean).join(" ")}>
       <div className={styles.gutter}>{continued ? clock : <Avatar handle={handle} participant={author} />}</div>
       <div className={styles.content}>
         {!continued && (
@@ -50,6 +53,11 @@ export const Message = memo(({ message, author, meId, continued }: Props) => {
         )}
         <Markdown id={message.id} body={message.body} highlights={highlights} />
       </div>
+      {onRewrite && (
+        <div className={styles.actions}>
+          <ActionMenu label="メッセージの操作" actions={[{ label: "取り消して書き直す", icon: <IconArrowBackUp size={18} />, onSelect: () => onRewrite(message) }]} />
+        </div>
+      )}
     </li>
   );
 });

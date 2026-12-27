@@ -103,9 +103,12 @@ export const messages = sqliteTable(
     audience: text({ enum: ["room", "agents"] }).notNull().default("room"),
     /** Markdown。メンションは <@参加者ID> の形で焼き込み、読むときに今の handle へ展開する。 */
     body: text().notNull(),
+    /** 書いた人が取り消した時刻。NULL なら取り消していない。取り消すと本文とメンションは消え、行だけが残る。既読位置から参照され、ID の発行順の基準にもなるため。 */
+    retractedAt: integer("retracted_at"),
   },
   (t) => [
     index("messages_by_room").on(t.roomId, t.id),
+    index("messages_by_retracted").on(t.retractedAt).where(sql`${t.retractedAt} IS NOT NULL`),
     check("messages_audience", sql`${t.audience} IN ('room', 'agents')`),
   ],
 );

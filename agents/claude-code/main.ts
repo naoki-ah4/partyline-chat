@@ -31,6 +31,7 @@ const partyline = connectPartyline({
   onHello: (me) => void rooms.hello(me),
   onCaughtUp: (cursor) => rooms.caughtUp(cursor),
   onMessage: (message) => void rooms.receive(message),
+  onRetracted: (messages) => void rooms.retract(messages),
 });
 
 const rooms = createRooms({

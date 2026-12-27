@@ -16,7 +16,7 @@ export type Timeline = {
 };
 
 export type Notice = { kind: "error" | "info"; text: string };
-export type ComposerState = { text: string; sending: boolean; notice: Notice | null };
+export type ComposerState = { text: string; sending: boolean; notice: Notice | null; /** 取り消した本文を入力欄に戻した回数と、その本文の終わり。変わったら、そこから書き直せるようにする。 */ restored?: { count: number; end: number } };
 
 export type ChatState = {
   status: Status;
@@ -84,6 +84,19 @@ export const receiveMessage = (state: ChatState, message: MessageView): ChatStat
   return withTimeline(state, message.roomId, (timeline) => ({ ...timeline, messages: mergeMessages(timeline.messages, [message]) }));
 };
 
+/** 取り消されたメッセージを除く。 */
+export const removeMessages = (state: ChatState, removed: { id: string; roomId: string }[]) =>
+  removed.reduce((next, { id, roomId }) => {
+    if (!next.timelines[roomId]?.messages.some((message) => message.id === id)) return next;
+    return withTimeline(next, roomId, (timeline) => ({ ...timeline, messages: timeline.messages.filter((message) => message.id !== id) }));
+  }, state);
+
+/** 取り消した本文を入力欄に戻す。書きかけがあれば、その前に足す。 */
+export const restoreBody = (state: ChatState, roomId: string, body: string): ChatState => {
+  const { text, restored } = state.composers[roomId] ?? emptyComposer;
+  return changeComposer(state, roomId, { text: text.trim() ? `${body}\n${text}` : body, restored: { count: (restored?.count ?? 0) + 1, end: body.length } });
+};
+
 /** 取得した履歴を足す。`limit` は要求した件数で、それより少なければ、もう古いものはない。 */
 export const receiveHistory = (state: ChatState, roomId: string, messages: MessageView[], limit: number) =>
   withTimeline(state, roomId, (timeline) => ({
@@ -107,10 +120,10 @@ export const unreadCount = (state: ChatState, roomId: string) => {
   return reading ? reading.unread + unreadAfter(state, roomId, later(reading.asOf, reading.readUpTo)).length : 0;
 };
 
-/** 既読の状態は、一覧と WebSocket の両方から、順不同で届く。進んでいる方を採る。 */
+/** 既読の状態は、一覧と WebSocket の両方から、順不同で届く。進んでいる方を採る。同じなら、取り消しで件数だけが減っていることがあるので、届いた方を採る。 */
 const newer = (current: Reading | undefined, incoming: Reading) => {
   if (!current || (incoming.readUpTo ?? "") > (current.readUpTo ?? "")) return incoming;
-  return incoming.readUpTo === current.readUpTo && (incoming.asOf ?? "") > (current.asOf ?? "") ? incoming : current;
+  return incoming.readUpTo === current.readUpTo && (incoming.asOf ?? "") >= (current.asOf ?? "") ? incoming : current;
 };
 
 export const receiveReading = (state: ChatState, roomId: string, reading: Reading): ChatState => ({

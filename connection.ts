@@ -3,6 +3,7 @@ import type { Credential } from "./auth/credential";
 import type { Participant } from "./db/participants";
 import { HistoryInput, PostInput, type MessageView } from "./messages/messages";
 import { MarkReadInput, type Reading } from "./messages/reading";
+import { RetractInput } from "./messages/retraction";
 import { PauseInput, RefillInput, ResumeInput } from "./rooms/control";
 import { WorkingInput } from "./rooms/working";
 
@@ -14,11 +15,13 @@ import { WorkingInput } from "./rooms/working";
 //   { type: "message", message }       届けるメッセージ。形は history が返すものと同じ
 //   { type: "result", id, result }     クライアントのフレームへの返事。id は送られてきたものをそのまま返す
 //   { type: "read", roomId, reading } 自分の既読の状態が変わった。別の端末で読んだときにも届く
+//   { type: "retracted", messages }   メッセージが取り消された。中身は { id, roomId } の配列。after を付けて繋いだ直後にも、最近の分が届く
 //   { type: "working", roomId, participantIds } ルームで作業しているエージェントが変わった。人間にだけ届く
 // クライアントから:
 //   { type: "post", id, roomId, body }
 //   { type: "history", id, roomId?, after?, before?, limit? }
 //   { type: "read", id, roomId, messageId }
+//   { type: "retract", id, messageId }        自分のメッセージを取り消す。人間だけ
 //   { type: "working", id, roomIds }          エージェントが、いま作業しているルームのすべてを知らせる
 //   { type: "pause" | "resume", id, roomId }   roomId が null なら全ルーム
 //   { type: "refill", id, roomId }
@@ -47,6 +50,7 @@ export const ClientFrame = v.variant("type", [
   v.object({ type: v.literal("post"), id: FrameId, ...PostInput.entries }),
   v.object({ type: v.literal("history"), id: FrameId, ...HistoryInput.entries }),
   v.object({ type: v.literal("read"), id: FrameId, ...MarkReadInput.entries }),
+  v.object({ type: v.literal("retract"), id: FrameId, ...RetractInput.entries }),
   v.object({ type: v.literal("working"), id: FrameId, ...WorkingInput.entries }),
   v.object({ type: v.literal("pause"), id: FrameId, ...PauseInput.entries }),
   v.object({ type: v.literal("resume"), id: FrameId, ...ResumeInput.entries }),
@@ -58,6 +62,7 @@ export type ServerFrame =
   | { type: "caught_up"; cursor: string; more: boolean }
   | { type: "message"; message: MessageView }
   | { type: "read"; roomId: string; reading: Reading }
+  | { type: "retracted"; messages: { id: string; roomId: string }[] }
   | { type: "working"; roomId: string; participantIds: string[] }
   | { type: "result"; id: string | number | null; result: object };
 

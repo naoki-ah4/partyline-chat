@@ -23,7 +23,7 @@ const isContinued = (previous: MessageView | undefined, message: MessageView) =>
   sentAt(message.id).getTime() - sentAt(previous.id).getTime() < CONTINUED_WITHIN_MS;
 
 /** ルームの会話。 */
-export const Timeline = ({ roomId }: { roomId: string }) => {
+export const Timeline = ({ roomId, writable }: { roomId: string; /** 投稿できるルームか。できなければ、書き直しもできない。 */ writable: boolean }) => {
   const { client, state } = useChat();
   const { messages, loaded, hasOlder, error } = state.timelines[roomId] ?? emptyTimeline;
   const scroller = useRef<HTMLDivElement>(null);
@@ -51,12 +51,14 @@ export const Timeline = ({ roomId }: { roomId: string }) => {
     const first = messages[0]?.id;
     const last = messages.at(-1)?.id;
     // 自分の発言は、上を見ていても見せる。送れたことが分かるように。
-    const posted = last !== previous.last && messages.at(-1)?.author.id === state.me?.id;
+    // 最後の発言が取り消されると、前より古いものが最後になる。
+    const added = (last ?? "") > (previous.last ?? "");
+    const posted = added && messages.at(-1)?.author.id === state.me?.id;
     if (atBottom.current || posted) toBottom();
     else {
       // 古いメッセージが上に足されたら、その分だけ動かして、見ていた場所を保つ。
       if (first !== previous.first) element.scrollTop += element.scrollHeight - previous.height;
-      if (last !== previous.last) setHasNew(true);
+      if (added) setHasNew(true);
     }
     shown.current = { first, last, height: element.scrollHeight };
   }, [messages]);
@@ -127,6 +129,7 @@ export const Timeline = ({ roomId }: { roomId: string }) => {
                       message={message}
                       author={participants.get(message.author.id)}
                       meId={state.me?.id}
+                      onRewrite={writable && message.author.id === state.me?.id ? client.rewrite : undefined}
                       continued={!newDay && message.id !== firstUnread && isContinued(previous, message)}
                     />
                   )}

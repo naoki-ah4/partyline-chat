@@ -14,6 +14,7 @@ import { ensureSystemParticipant } from "./db/system";
 import { missedBy, recipientsOf } from "./messages/delivery";
 import { history, post, toViews, type HistoryInput, type PostInput } from "./messages/messages";
 import { markRead, type MarkReadInput } from "./messages/reading";
+import { recentlyRetracted, retract, type RetractInput } from "./messages/retraction";
 import {
   createParticipant,
   listParticipants,
@@ -75,6 +76,7 @@ export class Workspace extends DurableObject<Env> {
     const after = safeParse(Ulid, new URL(request.url).searchParams.get("after"));
     const missed = after.success ? missedBy(this.db, participant, after.output, CATCH_UP_LIMIT + 1) : [];
     const more = missed.length > CATCH_UP_LIMIT;
+    const retracted = after.success ? recentlyRetracted(this.db, participant) : [];
     const messages = toViews(this.db, missed.slice(0, CATCH_UP_LIMIT));
     const latest = this.latestMessageId() ?? FIRST_CURSOR;
     const cursor = more ? messages.at(-1)!.id : after.success && after.output > latest ? after.output : latest;
@@ -84,6 +86,7 @@ export class Workspace extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [participant.id]);
     server.serializeAttachment(credential);
     this.send(server, { type: "hello", participant: { id: participant.id, kind: participant.kind, handle: participant.handle } });
+    if (retracted.length > 0) this.send(server, { type: "retracted", messages: retracted });
     for (const message of messages) this.send(server, { type: "message", message });
     if (participant.kind === "human") {
       for (const [roomId, participantIds] of this.workingAgents()) {
@@ -142,6 +145,8 @@ export class Workspace extends DurableObject<Env> {
         return this.history(credential, frame);
       case "read":
         return this.markRead(credential, frame);
+      case "retract":
+        return this.retract(credential, frame);
       case "working":
         return this.setWorking(ws, credential, frame);
       case "pause":
@@ -204,6 +209,19 @@ export class Workspace extends DurableObject<Env> {
 
   history(credential: Credential, input: InferOutput<typeof HistoryInput>) {
     return this.as(credential, (reader) => history(this.db, reader, input));
+  }
+
+  /** メッセージを取り消し、ルームのメンバー全員に知らせる。履歴で読んだだけのエージェントもいるので、宛先には限らない。 */
+  retract(credential: Credential, input: InferOutput<typeof RetractInput>) {
+    return this.as(credential, (actor) => {
+      const result = retract(this.db, actor, input, Date.now());
+      if (!result.ok) return result;
+      const members = this.db.select().from(schema.roomMembers).where(eq(schema.roomMembers.roomId, result.roomId)).all();
+      for (const { participantId } of members) {
+        for (const ws of this.ctx.getWebSockets(participantId)) this.send(ws, { type: "retracted", messages: [{ id: input.messageId, roomId: result.roomId }] });
+      }
+      return ok({});
+    });
   }
 
   /** 既読位置を進め、同じ参加者のすべての接続に知らせる。 */

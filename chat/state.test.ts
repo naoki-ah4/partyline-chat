@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { SYSTEM_ID } from "../db/ids";
-import { initialState, markRead, mergeMessages, receiveHistory, receiveMessage, receiveReading, receiveRooms, startViewing, unreadCount, type ChatState } from "./state";
+import { initialState, markRead, mergeMessages, receiveHistory, receiveMessage, receiveReading, receiveRooms, removeMessages, restoreBody, startViewing, unreadCount, type ChatState } from "./state";
 import type { MessageView, Room } from "./types";
 
 const message = (id: string, { roomId = "r1", author = "a1" } = {}): MessageView => ({
@@ -86,4 +86,21 @@ test("外れてから参加し直したルームは、抜けた分があるの�
   expect(ids(receiveRooms(state, { rooms: [room("r1")], paused: false }))).toEqual(["1"]);
   state = receiveRooms(state, { rooms: [{ ...room("r1"), joinedAfter: "2" }], paused: false });
   expect(state.timelines.r1).toBeUndefined();
+});
+
+test("取り消されたメッセージを除く。手元になければ、同じ状態を返す", () => {
+  const state = receiveHistory(initialState, "r1", [message("1"), message("2")], 50);
+  expect(ids(removeMessages(state, [{ id: "1", roomId: "r1" }]))).toEqual(["2"]);
+  expect(removeMessages(state, [{ id: "9", roomId: "r1" }, { id: "1", roomId: "r2" }])).toBe(state);
+});
+
+test("取り消しで未読だけが減った状態も受け取る", () => {
+  const state = receiveReading(initialState, "r1", { readUpTo: "1", unread: 2, asOf: "3" });
+  expect(unreadCount(receiveReading(state, "r1", { readUpTo: "1", unread: 1, asOf: "3" }), "r1")).toBe(1);
+});
+
+test("取り消した本文は、書きかけの前に戻す", () => {
+  const once = restoreBody(initialState, "r1", "書きか");
+  expect(once.composers.r1).toMatchObject({ text: "書きか", restored: { count: 1, end: 3 } });
+  expect(restoreBody(once, "r1", "前").composers.r1).toMatchObject({ text: "前\n書きか", restored: { count: 2, end: 1 } });
 });

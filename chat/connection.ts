@@ -27,6 +27,8 @@ type Options = {
   onMessage: (message: MessageView) => void;
   /** 自分の既読の状態が変わったとき。 */
   onRead?: (roomId: string, reading: Reading) => void;
+  /** メッセージが取り消されたとき。繋ぎ直すと、すでに知らせた分ももう一度届く。 */
+  onRetracted?: (messages: { id: string; roomId: string }[]) => void;
   /** ルームで作業しているエージェントが変わったとき。繋いだ直後は、作業している所の分だけが届く。 */
   onWorking?: (roomId: string, participantIds: string[]) => void;
 };
@@ -35,7 +37,7 @@ type Options = {
  * サーバーとの WebSocket を保つ。切れたら、最後に受け取った位置から繋ぎ直す。
  * `online` になるのは、追いつきがすべて終わってから。
  */
-export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, onStatus, onHello, onMessage, onRead, onWorking }: Options) => {
+export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, onStatus, onHello, onMessage, onRead, onRetracted, onWorking }: Options) => {
   let socket: WebSocket | null = null;
   let running = false;
   let caughtUp = false;
@@ -127,6 +129,10 @@ export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, on
         return;
       case "read":
         onRead?.(frame.roomId, frame.reading);
+        return;
+      case "retracted":
+        if (!caughtUp) expectFrame();
+        onRetracted?.(frame.messages);
         return;
       case "working":
         onWorking?.(frame.roomId, frame.participantIds);

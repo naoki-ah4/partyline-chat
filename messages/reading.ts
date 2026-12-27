@@ -37,6 +37,7 @@ export const readingOf = (db: Db, { roomId, participantId, lastReadId, joinedAft
     .where(
       and(
         eq(schema.messages.roomId, roomId),
+        isNull(schema.messages.retractedAt),
         readUpTo ? gt(schema.messages.id, readUpTo) : undefined,
         notInArray(schema.messages.authorId, [participantId, SYSTEM_ID]),
       ),

@@ -1,8 +1,9 @@
 import { SYSTEM_ID } from "../db/ids";
 import { api, diagnose } from "./api";
 import { createConnection } from "./connection";
-import { changeComposer, emptyTimeline, failHistory, initialState, markRead, receiveHistory, receiveMessage, receiveReading, receiveRooms, startViewing, type ChatState, type ComposerState } from "./state";
-import type { HistoryResult, PostResult } from "./types";
+import { explain } from "./errors";
+import { changeComposer, emptyTimeline, failHistory, initialState, emptyComposer, markRead, receiveHistory, receiveMessage, receiveReading, receiveRooms, removeMessages, restoreBody, startViewing, type ChatState, type ComposerState } from "./state";
+import type { HistoryResult, MessageView, PostResult } from "./types";
 
 const HISTORY_LIMIT = 50;
 /** 既読位置をサーバーに送る間隔。次々に届いても、書き込みが増えすぎないように。 */
@@ -80,6 +81,11 @@ export const createChatClient = () => {
       const known =
         state.rooms?.some((room) => room.id === message.roomId && room.joined) && state.participants?.some(({ id }) => id === message.author.id);
       if (message.author.id === SYSTEM_ID || !known) void refresh();
+    },
+    onRetracted(messages) {
+      update(removeMessages(state, messages));
+      // 未読の件数は、サーバーが数え直す。
+      void refresh();
     },
     onWorking: (roomId, participantIds) => update({ ...state, working: { ...state.working, [roomId]: participantIds } }),
     onRead: (roomId, reading) => update(receiveReading(state, roomId, reading)),
@@ -189,6 +195,22 @@ export const createChatClient = () => {
     },
     changeComposer: (roomId: string, change: Partial<ComposerState>) => update(changeComposer(state, roomId, change)),
     post: (roomId: string, body: string) => connection.request<PostResult>({ type: "post", roomId, body }),
+    /** 自分のメッセージを取り消し、本文を入力欄に戻す。 */
+    async rewrite({ id, roomId, body }: MessageView) {
+      if ((state.composers[roomId] ?? emptyComposer).sending) return;
+      // 待っている間に書いたり送ったりした分と、戻す本文が混ざらないようにする。
+      update(changeComposer(state, roomId, { sending: true, notice: null }));
+      const result = await connection.request({ type: "retract", messageId: id });
+      // 返事の前に切れたときは、取り消せているかもしれない。本文を失わないように、入力欄には戻す。
+      const lost = !result.ok && result.error === "disconnected";
+      if (result.ok || lost) update(restoreBody(state, roomId, body));
+      const text = result.ok
+        ? null
+        : lost
+          ? "接続が切れたため、取り消せたか確認できませんでした。再接続後に、元のメッセージが残っていないか確認してください。"
+          : explain(result.error, { not_connected: "接続していないため、取り消せませんでした。" });
+      update(changeComposer(state, roomId, { sending: false, notice: text ? { kind: "error", text } : null }));
+    },
     /** 停止と再開。roomId が null なら全ルーム。結果は `system` の記録が届いて画面に反映されるが、ルームが1つもなければ記録もないので、ここでも取り直す。 */
     async control(type: "pause" | "resume" | "refill", roomId: string | null) {
       const result = await connection.request({ type, roomId });

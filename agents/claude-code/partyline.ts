@@ -18,10 +18,11 @@ type Options = {
   onHello: (me: Me) => void;
   onCaughtUp: (cursor: string) => void;
   onMessage: (message: MessageView) => void;
+  onRetracted: (messages: { id: string; roomId: string }[]) => void;
 };
 
 /** partyline との通信。WebSocket で受け取り、一覧だけは HTTP で取る。 */
-export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaughtUp, onMessage }: Options) => {
+export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaughtUp, onMessage, onRetracted }: Options) => {
   const headers = { Authorization: `Bearer ${token}` };
   let me: Me | null = null;
   let working: string[] = [];
@@ -73,6 +74,7 @@ export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaug
     },
     onCaughtUp,
     onMessage,
+    onRetracted,
   });
 
   /** 画面の表示のためだけなので、届かなくても気にしない。繋ぎ直したときに、もう一度送る。 */

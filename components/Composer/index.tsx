@@ -1,5 +1,5 @@
 import { IconArrowUp } from "@tabler/icons-react";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { agentCommandOf, applySuggestion, complete, parseCommand, type Command } from "../../chat/composer";
 import { useChat } from "../../chat/context";
@@ -16,7 +16,7 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
   const { client, state } = useChat();
   const listId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const { text, sending, notice } = state.composers[roomId] ?? emptyComposer;
+  const { text, sending, notice, restored } = state.composers[roomId] ?? emptyComposer;
   const [caret, setCaret] = useState(0);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -25,6 +25,17 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
   const toAgent = dm && mentionable.some(({ kind }) => kind === "agent");
   const completion = dismissed || sending ? null : complete(text, caret, mentionable, dm);
   const active = completion && Math.min(selected, completion.suggestions.length - 1);
+
+  const handled = useRef(restored);
+  useLayoutEffect(() => {
+    if (!restored || restored === handled.current) return;
+    handled.current = restored;
+    field.current!.focus();
+    field.current!.setSelectionRange(restored.end, restored.end);
+    setCaret(restored.end);
+    // 戻した本文の終わりがメンションでも、候補は書き始めるまで出さない。
+    setDismissed(true);
+  }, [restored]);
 
   const write = (value: string, position: number) => {
     client.changeComposer(roomId, { text: value });

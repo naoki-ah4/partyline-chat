@@ -164,3 +164,61 @@ test("/cancel で、作業中のものを閉じる。会話は続きから開き
   await rooms.receive(write("naoki", "次"));
   expect(sessions[1]!.sent[1]).not.toContain("<notice>");
 });
+
+test("取り消されたメッセージだけで動いていたら、黙って止める。書き直しは続きから開く", async () => {
+  const { rooms, hello, write, sessions, posts, working } = setup();
+  await hello();
+  const message = write("naoki", "全部消し");
+  await rooms.receive(message);
+  sessions[0]!.events.onStart("s1");
+
+  await rooms.retract([message]);
+  await rooms.retract([message]);
+
+  expect(sessions[0]!.closed).toBe(true);
+  expect(working.at(-1)).toEqual([]);
+  expect(posts).toEqual([]);
+  await rooms.receive(write("naoki", "全部消したか確認して"));
+  expect(sessions[1]!.resume).toBe("s1");
+  expect(sessions[1]!.sent[0]!.match(/<retracted>\n全部消し\n/g)).toHaveLength(1);
+});
+
+test("他の依頼と一緒に動いていたら、止めずに伝える", async () => {
+  const { rooms, hello, write, sessions } = setup();
+  await hello();
+  await rooms.receive(write("naoki", "調べて"));
+  const message = write("naoki", "ついでに");
+  await rooms.receive(message);
+
+  await rooms.retract([message]);
+
+  expect(sessions[0]!.closed).toBe(false);
+  expect(sessions[0]!.sent[2]).toMatch(/^<notice>[^]*ついでに[^]*<\/notice>$/);
+});
+
+test("終わったあとに取り消されたら、次に話しかけられたときに伝える。前に終わった依頼は、今の作業を止める妨げにならない", async () => {
+  const { rooms, hello, write, sessions, finish } = setup();
+  await hello();
+  const done = write("naoki", "終わった依頼");
+  await rooms.receive(done);
+  sessions[0]!.events.onStart("s1");
+  finish(0);
+  await rooms.retract([done]);
+  expect(sessions[0]!.sent).toHaveLength(1);
+
+  const next = write("naoki", "次");
+  await rooms.receive(next);
+  expect(sessions[0]!.sent[1]).toContain("終わった依頼");
+  await rooms.retract([next]);
+  expect(sessions[0]!.closed).toBe(true);
+});
+
+test("順番を待っている間に取り消されたら、渡さない。知らないものの取り消しは何もしない", async () => {
+  const { rooms, hello, write, sessions } = setup();
+  await hello();
+  const message = write("naoki", "書きか");
+  const received = rooms.receive(message);
+  await rooms.retract([message, { id: "999", roomId: "r2" }]);
+  await received;
+  expect(sessions).toHaveLength(0);
+});

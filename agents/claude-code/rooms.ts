@@ -3,13 +3,16 @@ import { BODY_MAX_LENGTH } from "../../messages/limits";
 import type { Me, MessageView, ParticipantView, Room } from "../../chat/types";
 import type { OpenSession, Session } from "./claude";
 import type { Partyline } from "./partyline";
-import { formatPrompt, instructions, parseControl, splitBody } from "./prompt";
+import { formatNotice, formatPrompt, instructions, parseControl, retraction, splitBody } from "./prompt";
 import type { RoomState, Store } from "./store";
 
 /** 前回から後の会話を、一緒に渡す件数の上限。 */
 const EARLIER_LIMIT = 50;
 /** 新しく始めるセッションに渡す、直近の会話の件数。 */
 const FRESH_LIMIT = 20;
+
+/** 取り消されたときに備えて覚えておく、渡したメッセージの件数。 */
+const GIVEN_LIMIT = 20;
 
 type Options = {
   partyline: Pick<Partyline, "history" | "rooms" | "participants" | "post" | "setWorking">;
@@ -29,6 +32,10 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
   const open = new Map<string, Open>();
   /** 次に話しかけられたときに、Claude に伝えること。 */
   const notices = new Map<string, string[]>();
+  /** ルームごとの、いまのセッションに渡したメッセージ。`active` は、その作業がまだ終わっていないもの。 */
+  const given = new Map<string, { id: string; body: string; active: boolean }[]>();
+  /** 取り消されたメッセージの ID。順番を待っている間に取り消されたものを、渡さないために使う。 */
+  const retracted = new Set<string>();
   /** ルームごとに、受け取った順と返す順を守るための列。 */
   const incoming = new Map<string, Promise<void>>();
   const outgoing = new Map<string, Promise<void>>();
@@ -53,6 +60,10 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
     partyline.setWorking(Object.keys(state.rooms).filter((id) => state.rooms[id]!.working));
   };
 
+  const settle = (roomId: string) => {
+    for (const message of given.get(roomId) ?? []) message.active = false;
+  };
+
   const notify = (roomId: string, notice: string) => notices.set(roomId, [...(notices.get(roomId) ?? []), notice]);
 
   const say = (roomId: string, text: string) =>
@@ -75,6 +86,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
   const close = async (roomId: string) => {
     const entry = open.get(roomId);
     open.delete(roomId);
+    settle(roomId);
     if (entry) closing.set(roomId, entry.session.close());
     await closing.get(roomId);
   };
@@ -109,6 +121,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
         onFailure: (reason) => current(() => void say(roomId, `処理に失敗しました。\n\n> ${reason.slice(0, 500).replaceAll("\n", "\n> ")}`))(),
         onCompact: current(() => void say(roomId, "これまでの会話を要約して、コンテキストを圧縮しました。")),
         onIdle: current(() => {
+          settle(roomId);
           update(roomId, { working: false });
           trim();
         }),
@@ -116,6 +129,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
           current(() => {
             log(`${roomId}: Claude Code が終了しました: ${reason}`);
             open.delete(roomId);
+            settle(roomId);
             const { working } = roomState(roomId);
             update(roomId, { working: false });
             if (working) void say(roomId, "Claude Code が途中で終了したため、作業が中断しました。続ける場合は、もう一度メッセージを送ってください。");
@@ -148,6 +162,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
 
   const handle = async (message: MessageView) => {
     const { roomId } = message;
+    if (retracted.has(message.id)) return;
     const known = () => participants.some(({ id }) => id === message.author.id) && rooms.some(({ id }) => id === roomId);
     if (!known()) await refresh();
 
@@ -167,6 +182,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
     if (control === "new") {
       await close(roomId);
       notices.delete(roomId);
+      given.delete(roomId);
       update(roomId, { sessionId: null, seen: message.id, working: false });
       await say(roomId, "新しいセッションを始めます。");
       return;
@@ -193,7 +209,27 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
     });
     notices.delete(roomId);
     update(roomId, { seen: message.id, working: true });
+    given.set(roomId, [...(given.get(roomId) ?? []), { id: message.id, body: message.body, active: true }].slice(-GIVEN_LIMIT));
     entry.session.send(prompt);
+  };
+
+  /** 渡したあとに取り消されたとき。その1件だけで動いているなら止め、他の依頼もあるなら伝えるだけにする。 */
+  const takeBack = async (roomId: string, messageId: string) => {
+    const messages = given.get(roomId) ?? [];
+    const message = messages.find(({ id }) => id === messageId);
+    if (!message) return;
+    given.set(roomId, messages.filter((other) => other !== message));
+
+    const session = open.get(roomId)?.session;
+    if (message.active && session?.isBusy()) {
+      if (messages.some((other) => other !== message && other.active)) {
+        session.send(formatNotice(retraction(message.body)));
+        return;
+      }
+      await close(roomId);
+      update(roomId, { working: false });
+    }
+    if (roomState(roomId).sessionId !== null) notify(roomId, retraction(message.body));
   };
 
   return {
@@ -212,6 +248,11 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
       state.cursor = message.id;
       store.save();
       return enqueue(incoming, message.roomId, () => handle(message));
+    },
+    /** 取り消されたとき。同じものがもう一度届いてもよい。 */
+    async retract(messages: { id: string; roomId: string }[]) {
+      for (const { id } of messages) retracted.add(id);
+      await Promise.all(messages.map(({ id, roomId }) => enqueue(incoming, roomId, () => takeBack(roomId, id))));
     },
     caughtUp(cursor: string) {
       if (state.cursor !== null && cursor <= state.cursor) return;

@@ -1,4 +1,5 @@
 .message {
+  position: relative;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
   gap: 0 12px;
@@ -16,6 +17,32 @@
 .forMe,
 .forMe:hover {
   background: var(--primary-tint);
+}
+
+.editable .content {
+  padding-right: 36px;
+}
+
+.actions {
+  position: absolute;
+  top: 2px;
+  right: 12px;
+}
+
+/* 続きの発言は1行の高さしかない。隣の行のボタンと重ならないようにする。 */
+.actions > button {
+  height: 28px;
+}
+
+@media (hover: hover) {
+  .actions {
+    opacity: 0;
+  }
+
+  .message:hover .actions,
+  .actions:is(:focus-within, :has([data-popup-open])) {
+    opacity: 1;
+  }
 }
 
 .gutter .time {
