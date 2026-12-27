@@ -62,6 +62,23 @@ class PromptAndRoomTests(unittest.IsolatedAsyncioTestCase):
                              ('dm1', 'dm', 'human'))
             self.assertIn('direct-message', event.channel_prompt)
 
+    async def test_prompt_lists_the_current_members_by_their_exact_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = make_adapter(Path(d) / 'state')
+            a.rooms_enabled = True
+            everyone = {'kind': 'room', 'name': 'general', 'members': ['agent-id', 'human-id', 'agent-2', 'disabled-id']}
+            a._get_rooms = AsyncMock(return_value={'room': {**everyone, 'members': ['agent-id', 'human-id']}})
+            await a._receive(message('001', 'room', 'hello'))
+            self.assertNotIn('@peer', a.handle_message.await_args.args[0].channel_prompt)
+
+            a._get_rooms.return_value = {'room': everyone}
+            await a._receive(message('002', 'room', 'talk to the peer'))
+            prompt = a.handle_message.await_args.args[0].channel_prompt
+            self.assertIn('- @peer (peer, agent)', prompt)
+            self.assertIn('- @human (human, human)', prompt)
+            self.assertNotIn('- @bot', prompt)
+            self.assertNotIn('@disabled', prompt)
+
     async def test_unknown_room_falls_back_to_its_id(self):
         with tempfile.TemporaryDirectory() as d:
             a = make_adapter(Path(d) / 'state')
