@@ -17,7 +17,7 @@ export const ResumeInput = PauseInput;
 export const RefillInput = v.object({ roomId: Ulid });
 
 /** 操作の記録を `system` のメッセージとして残し、その ID を返す。 */
-const record = (db: Db, roomId: string, body: string, nextId: () => string) => {
+export const record = (db: Db, roomId: string, body: string, nextId: () => string) => {
   const id = nextId();
   db.insert(schema.messages).values({ id, roomId, authorId: SYSTEM_ID, body }).run();
   return id;

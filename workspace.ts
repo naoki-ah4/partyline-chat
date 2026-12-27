@@ -27,7 +27,18 @@ import { issueToken, revokeToken, type IssueTokenInput, type RevokeTokenInput } 
 import { fail, ok, type Failure } from "./result";
 import { pause, refill, resume, type PauseInput, type RefillInput, type ResumeInput } from "./rooms/control";
 import { humansIn, type WorkingInput } from "./rooms/working";
-import { createRoom, listRooms, openDm, setMember, type CreateRoomInput, type OpenDmInput, type SetMemberInput } from "./rooms/rooms";
+import {
+  createRoom,
+  listRooms,
+  openDm,
+  setMember,
+  updateRoom,
+  type CreateRoomInput,
+  type OpenDmInput,
+  type SetMemberInput,
+  type UpdateRoomInput,
+} from "./rooms/rooms";
+import { getSettings, updateSettings, type UpdateSettingsInput } from "./settings/settings";
 
 /**
  * 接続に持たせるデータ。Credential のほかに、エージェントがいま作業しているルームを持つ。
@@ -213,6 +224,10 @@ export class Workspace extends DurableObject<Env> {
     return this.as(credential, (actor) => createRoom(this.db, actor, input, this.nextId));
   }
 
+  updateRoom(credential: Credential, input: InferOutput<typeof UpdateRoomInput>) {
+    return this.deliverRecords(this.as(credential, (actor) => updateRoom(this.db, actor, input, this.nextId, Date.now())));
+  }
+
   openDm(credential: Credential, input: InferOutput<typeof OpenDmInput>) {
     return this.as(credential, (actor) => openDm(this.db, actor, input, this.nextId));
   }
@@ -232,6 +247,14 @@ export class Workspace extends DurableObject<Env> {
 
   refill(credential: Credential, input: InferOutput<typeof RefillInput>) {
     return this.deliverRecords(this.as(credential, (actor) => refill(this.db, actor, input, this.nextId)));
+  }
+
+  getSettings(credential: Credential) {
+    return this.as(credential, (actor) => getSettings(this.db, actor));
+  }
+
+  updateSettings(credential: Credential, input: InferOutput<typeof UpdateSettingsInput>) {
+    return this.as(credential, (actor) => updateSettings(this.db, actor, input));
   }
 
   listParticipants(credential: Credential) {

@@ -151,3 +151,72 @@ test("非常停止の記録は、DM には残さない", async () => {
 
   expect(await sql("SELECT id FROM messages")).toEqual([]);
 });
+
+const forbidden = { ok: false, error: "forbidden" };
+
+test("ルーム名を変えると、記録が残ってメンバーに届く", async () => {
+  const { workspace, connect } = createWorkspace();
+  const roomId = unwrap(await workspace.createRoom(admin, { name: "general" })).room.id;
+  const connection = await connect(admin);
+
+  expect(await workspace.updateRoom(admin, { roomId, name: "雑談" })).toEqual({ ok: true });
+
+  expect(await connection.next()).toMatchObject({
+    type: "message",
+    message: { roomId, author: { id: SYSTEM_ID }, body: "@admin がルーム名を「general」から「雑談」に変更しました" },
+  });
+  expect(unwrap(await workspace.listRooms(admin)).rooms).toMatchObject([{ id: roomId, name: "雑談" }]);
+});
+
+test("アーカイブすると投稿できなくなり、解除すると戻る。履歴は残る", async () => {
+  const { workspace } = createWorkspace();
+  const roomId = unwrap(await workspace.createRoom(admin, { name: "general" })).room.id;
+  unwrap(await workspace.post(admin, { roomId, body: "前" }));
+
+  unwrap(await workspace.updateRoom(admin, { roomId, archived: true }));
+  expect(await workspace.post(admin, { roomId, body: "中" })).toEqual(forbidden);
+  expect(unwrap(await workspace.listRooms(admin)).rooms).toMatchObject([{ id: roomId, archived: true, joined: true }]);
+
+  unwrap(await workspace.updateRoom(admin, { roomId, archived: false }));
+  unwrap(await workspace.post(admin, { roomId, body: "後" }));
+  expect(unwrap(await workspace.history(admin, { roomId, limit: 50 })).messages.map(({ body }) => body)).toEqual([
+    "前",
+    "@admin がこのルームをアーカイブしました",
+    "@admin がこのルームのアーカイブを解除しました",
+    "後",
+  ]);
+});
+
+test("変わらない変更は、成功するが記録を残さない", async () => {
+  const { workspace } = createWorkspace();
+  const roomId = unwrap(await workspace.createRoom(admin, { name: "general" })).room.id;
+
+  expect(await workspace.updateRoom(admin, { roomId, name: "general", archived: false })).toEqual({ ok: true });
+
+  expect(unwrap(await workspace.history(admin, { roomId, limit: 50 })).messages).toEqual([]);
+});
+
+test("ルーム名は、他のルームと同じにも、dm と同じ形にもできない。失敗したら何も変えない", async () => {
+  const { workspace } = createWorkspace();
+  const roomId = unwrap(await workspace.createRoom(admin, { name: "general" })).room.id;
+  unwrap(await workspace.createRoom(admin, { name: "other" }));
+
+  expect(await workspace.updateRoom(admin, { roomId, name: "other", archived: true })).toEqual({ ok: false, error: "conflict" });
+  expect(await workspace.updateRoom(admin, { roomId, name: `${SYSTEM_ID}:${SYSTEM_ID}` })).toEqual({ ok: false, error: "invalid" });
+
+  expect(unwrap(await workspace.listRooms(admin)).rooms.find(({ id }) => id === roomId)).toMatchObject({ name: "general", archived: false });
+});
+
+test("ルームを変えられるのは admin だけ。dm は admin にも変えられない", async () => {
+  const { workspace, addAgent } = createWorkspace();
+  const roomId = unwrap(await workspace.createRoom(admin, { name: "general" })).room.id;
+  const guestId = (await workspace.whoami(guest))!.id;
+  const agent = await addAgent("hermes");
+  for (const participantId of [guestId, agent.id]) unwrap(await workspace.setMember(admin, { roomId, participantId, member: true }));
+  const dm = unwrap(await workspace.openDm(admin, { participantId: agent.id })).roomId;
+
+  expect(await workspace.updateRoom(guest, { roomId, name: "x" })).toEqual(forbidden);
+  expect(await workspace.updateRoom(agent.credential, { roomId, archived: true })).toEqual(forbidden);
+  expect(await workspace.updateRoom(admin, { roomId: dm, archived: true })).toEqual(forbidden);
+  expect(await workspace.updateRoom(admin, { roomId: agent.id, name: "x" })).toEqual({ ok: false, error: "not_found" });
+});

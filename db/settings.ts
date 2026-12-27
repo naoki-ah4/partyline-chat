@@ -25,6 +25,14 @@ export const readWakeSettings = (db: Db): WakeSettings => ({
   refillIntervalMs: (readInteger(db, "wake_refill_interval_sec") ?? DEFAULT_WAKE_REFILL_INTERVAL_SEC) * 1000,
 });
 
+const write = (db: Db, key: string, value: string) =>
+  db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } }).run();
+
+export const writeWakeSettings = (db: Db, { capacity, refillIntervalMs }: Partial<WakeSettings>) => {
+  if (capacity !== undefined) write(db, "wake_capacity", String(capacity));
+  if (refillIntervalMs !== undefined) write(db, "wake_refill_interval_sec", String(refillIntervalMs / 1000));
+};
+
 /** 非常停止した時刻。稼働中なら null。 */
 export const readPausedAt = (db: Db) => readInteger(db, "paused_at");
 
@@ -33,9 +41,5 @@ export const writePausedAt = (db: Db, pausedAt: number | null) => {
     db.delete(schema.settings).where(eq(schema.settings.key, "paused_at")).run();
     return;
   }
-  const value = String(pausedAt);
-  db.insert(schema.settings)
-    .values({ key: "paused_at", value })
-    .onConflictDoUpdate({ target: schema.settings.key, set: { value } })
-    .run();
+  write(db, "paused_at", String(pausedAt));
 };

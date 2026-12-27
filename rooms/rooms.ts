@@ -7,12 +7,22 @@ import * as schema from "../db/schema";
 import { readPausedAt } from "../db/settings";
 import { readingOf } from "../messages/reading";
 import { fail, ok } from "../result";
+import { record } from "./control";
 import { joinedRoomIds } from "./membership";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
 
-export const CreateRoomInput = v.object({
-  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64)),
+const isDmName = (name: string) => /^[0-9A-Z]{26}:[0-9A-Z]{26}$/.test(name);
+
+/** dm と同じ形の名前は使えない。そのルームがあると、その2人が dm を開けなくなる。 */
+const RoomName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64), v.check((name) => !isDmName(name)));
+
+export const CreateRoomInput = v.object({ name: RoomName });
+
+export const UpdateRoomInput = v.object({
+  roomId: Ulid,
+  name: v.optional(RoomName),
+  archived: v.optional(v.boolean()),
 });
 
 export const OpenDmInput = v.object({
@@ -35,14 +45,40 @@ export const createRoom = (db: Db, actor: Participant, { name }: v.InferOutput<t
   if (actor.role !== "admin") return fail("forbidden");
 
   return db.transaction((tx) => {
-    // dm と同じ名前のルームがあると、その2人が dm を開けなくなる。
-    if (/^[0-9A-Z]{26}:[0-9A-Z]{26}$/.test(name)) return fail("invalid");
+    if (isDmName(name)) return fail("invalid");
     const taken = tx.select().from(schema.rooms).where(eq(schema.rooms.name, name)).get();
     if (taken) return fail("conflict");
 
     const room = tx.insert(schema.rooms).values({ id: nextId(), name }).returning().get();
     tx.insert(schema.roomMembers).values({ roomId: room.id, participantId: actor.id }).run();
     return ok({ room });
+  });
+};
+
+/**
+ * ルームの名前を変える、アーカイブする、アーカイブを解く。admin のみ。dm は変えられない。
+ * 変わったことだけを記録に残す。`records` は、残した記録のメッセージ ID。
+ */
+export const updateRoom = (db: Db, actor: Participant, { roomId, name, archived }: v.InferOutput<typeof UpdateRoomInput>, nextId: () => string, now: number) => {
+  if (actor.role !== "admin") return fail("forbidden");
+
+  return db.transaction((tx) => {
+    const room = tx.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
+    if (!room) return fail("not_found");
+    if (room.kind === "dm") return fail("forbidden");
+
+    const records: string[] = [];
+    if (name !== undefined && name !== room.name) {
+      if (isDmName(name)) return fail("invalid");
+      if (tx.select().from(schema.rooms).where(eq(schema.rooms.name, name)).get()) return fail("conflict");
+      tx.update(schema.rooms).set({ name }).where(eq(schema.rooms.id, roomId)).run();
+      records.push(record(tx, roomId, `<@${actor.id}> がルーム名を「${room.name}」から「${name}」に変更しました`, nextId));
+    }
+    if (archived !== undefined && archived !== (room.archivedAt !== null)) {
+      tx.update(schema.rooms).set({ archivedAt: archived ? now : null }).where(eq(schema.rooms.id, roomId)).run();
+      records.push(record(tx, roomId, `<@${actor.id}> がこのルーム${archived ? "をアーカイブしました" : "のアーカイブを解除しました"}`, nextId));
+    }
+    return ok({ records });
   });
 };
 

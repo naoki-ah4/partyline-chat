@@ -174,3 +174,22 @@ test("見つからないときは 404、重なるときは 409", async () => {
   expect((await call("DELETE", "/tokens/01JG0000000000000000000000")).status).toBe(404);
   expect((await call("POST", "/participants", { handle: "naoki" })).status).toBe(409);
 });
+
+test("ルームの名前とアーカイブを変える。空の変更や、知らない項目は 400", async () => {
+  const { room } = await (await call("POST", "/rooms", { name: "before" })).json<{ room: { id: string } }>();
+
+  expect((await call("PATCH", `/rooms/${room.id}`, { name: " after ", archived: true })).status).toBe(200);
+  const { rooms } = await (await call("GET", "/rooms")).json<{ rooms: { id: string }[] }>();
+  expect(rooms.find(({ id }) => id === room.id)).toMatchObject({ name: "after", archived: true });
+
+  for (const body of [{}, { name: "" }, { archive: true }]) expect((await call("PATCH", `/rooms/${room.id}`, body)).status).toBe(400);
+});
+
+test("設定を読んで変える。範囲の外は 400", async () => {
+  expect((await call("PATCH", "/settings", { wakeCapacity: 3, wakeRefillIntervalSec: 60 })).status).toBe(200);
+  expect(await (await call("GET", "/settings")).json()).toMatchObject({ settings: { wakeCapacity: 3, wakeRefillIntervalSec: 60 } });
+
+  for (const body of [{}, { wakeCapacity: -1 }, { wakeCapacity: 101 }, { wakeCapacity: 1.5 }, { wakeRefillIntervalSec: 86_401 }]) {
+    expect((await call("PATCH", "/settings", body)).status).toBe(400);
+  }
+});
