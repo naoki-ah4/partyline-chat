@@ -113,7 +113,7 @@ export const Timeline = ({ roomId }: { roomId: string }) => {
       {hasNew && (
         <Button variant="primary" className={styles.jump} onClick={toBottom}>
           <IconArrowDown size={16} />
-          新着メッセージ
+          <span>新着メッセージ</span>
         </Button>
       )}
     </div>

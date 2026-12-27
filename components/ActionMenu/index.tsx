@@ -22,7 +22,7 @@ export const ActionMenu = ({ label, actions }: { label: string; actions: Action[
           {actions.map(({ label, icon, danger, onSelect }) => (
             <Menu.Item key={label} onClick={onSelect} className={danger ? `${styles.item} ${styles.danger}` : styles.item}>
               {icon}
-              {label}
+              <span>{label}</span>
             </Menu.Item>
           ))}
         </Menu.Popup>

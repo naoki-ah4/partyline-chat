@@ -21,7 +21,7 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
         {room.paused && (
           <span className={styles.paused}>
             <IconPlayerPause size={14} />
-            停止中
+            <span>停止中</span>
           </span>
         )}
         {state.unread[room.id] && (
@@ -73,7 +73,7 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
         {state.paused && (
           <p className={styles.stopped}>
             <IconPlayerPause size={16} />
-            全ルーム停止中
+            <span>全ルーム停止中</span>
           </p>
         )}
         <Link href="/participants" onClick={onClose} aria-current={path === "/participants" ? "page" : undefined} className={styles.link}>

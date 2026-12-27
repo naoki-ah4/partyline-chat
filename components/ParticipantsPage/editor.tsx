@@ -56,7 +56,7 @@ const Saved = ({ shown, children }: { shown: boolean; children: string }) => (
     {shown && (
       <>
         <IconCheck size={16} />
-        {children}
+        <span>{children}</span>
       </>
     )}
   </p>
@@ -191,7 +191,7 @@ const Tokens = ({ participant, issued, onIssue }: { participant: ParticipantView
             <Button onClick={() => onIssue(undefined)}>非表示にする</Button>
             <Button variant="primary" onClick={() => void navigator.clipboard.writeText(issued).then(() => setCopied(true))}>
               {copied ? <IconCheck size={18} /> : <IconCopy size={18} />}
-              {copied ? "コピーしました" : "コピー"}
+              <span>{copied ? "コピーしました" : "コピー"}</span>
             </Button>
           </div>
         </div>

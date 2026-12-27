@@ -80,7 +80,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
       <PageHeader title={room.name} icon={<IconHash size={20} />} paused={state.paused ? "全ルーム停止中" : room.paused && "停止中"}>
         <IconButton label={`メンバー(${members.length}人)`} aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
           <IconUsers size={20} />
-          {members.length}
+          <span>{members.length}</span>
         </IconButton>
       </PageHeader>
       <div className={styles.body}>

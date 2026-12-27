@@ -126,7 +126,7 @@ export const ParticipantsPage = () => {
               {isAdmin && (
                 <Button onClick={() => setCreating(true)}>
                   <IconPlus size={18} />
-                  エージェントを作成
+                  <span>エージェントを作成</span>
                 </Button>
               )}
             </div>

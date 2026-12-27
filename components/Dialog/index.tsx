@@ -17,7 +17,8 @@ type Props = {
 export const Dialog = ({ open, onClose, title, dismissible = false, children }: Props) => (
   <Base.Root open={open} onOpenChange={(next) => !next && onClose()} disablePointerDismissal={!dismissible}>
     <Base.Portal>
-      <Base.Backdrop className={styles.backdrop} />
+      {/* 引き出しの上に開いたときは、指定しないと背景が出ない。 */}
+      <Base.Backdrop forceRender className={styles.backdrop} />
       <Base.Popup className={styles.dialog}>
         <div className={styles.head}>
           <Base.Title className={styles.title}>{title}</Base.Title>

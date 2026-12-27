@@ -20,7 +20,7 @@ export const PageHeader = ({ title, icon, paused, children }: Props) => {
         {paused && (
           <>
             <IconPlayerPause size={16} />
-            {paused}
+            <span>{paused}</span>
           </>
         )}
       </p>

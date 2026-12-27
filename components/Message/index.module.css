@@ -76,7 +76,7 @@
 
 .record {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0 8px;
   padding: 6px 20px 6px 28px;
   font-size: 13px;
@@ -84,7 +84,7 @@
 }
 
 .record > svg {
-  margin: 2px 12px 0 0;
+  margin-right: 12px;
 }
 
 .record .time {

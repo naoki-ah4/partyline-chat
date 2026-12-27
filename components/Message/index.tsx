@@ -45,7 +45,7 @@ export const Message = memo(({ message, author, meId, continued }: Props) => {
         {message.audience === "agents" && (
           <p className={styles.broadcast}>
             <IconSpeakerphone size={16} />
-            全エージェント宛て
+            <span>全エージェント宛て</span>
           </p>
         )}
         <Markdown id={message.id} body={message.body} highlights={highlights} />
