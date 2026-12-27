@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import type { Credential } from "./auth/credential";
-import { HistoryInput, PostInput } from "./messages/messages";
+import type { Participant } from "./db/participants";
+import { HistoryInput, PostInput, type MessageView } from "./messages/messages";
 import { PauseInput, RefillInput, ResumeInput } from "./rooms/control";
 
 // WebSocket のプロトコル。フレームはすべて JSON。人間とエージェントで共通。
@@ -43,6 +44,12 @@ export const ClientFrame = v.variant("type", [
   v.object({ type: v.literal("resume"), id: FrameId, ...ResumeInput.entries }),
   v.object({ type: v.literal("refill"), id: FrameId, ...RefillInput.entries }),
 ]);
+
+export type ServerFrame =
+  | { type: "hello"; participant: Pick<Participant, "id" | "kind" | "handle"> }
+  | { type: "caught_up"; cursor: string; more: boolean }
+  | { type: "message"; message: MessageView }
+  | { type: "result"; id: string | number | null; result: object };
 
 /** 接続のたびに、追いつきで送る件数の上限。足りない分は、繋ぎ直して続きを取る。 */
 export const CATCH_UP_LIMIT = 200;

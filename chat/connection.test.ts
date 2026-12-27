@@ -150,3 +150,25 @@ test("止めたら、もう繋がない", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sockets).toHaveLength(1);
 });
+
+test("前回の位置を渡すと、そこから追いつき、終わった位置を知らせる", () => {
+  const opened: (string | null)[] = [];
+  const done: string[] = [];
+  const socket = new FakeSocket();
+  const connection = createConnection({
+    cursor: "3",
+    open(after) {
+      opened.push(after);
+      return socket as unknown as WebSocket;
+    },
+    diagnose: async () => "retry",
+    onCaughtUp: (cursor) => done.push(cursor),
+    onStatus: () => {},
+    onHello: () => {},
+    onMessage: () => {},
+  });
+  connection.start();
+  socket.receive({ type: "caught_up", cursor: "5", more: false });
+  expect([opened, done]).toEqual([["3"], ["5"]]);
+  connection.stop();
+});

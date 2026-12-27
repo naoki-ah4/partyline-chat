@@ -5,14 +5,14 @@ import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { safeParse, type InferOutput } from "valibot";
 import type { Credential } from "./auth/credential";
 import { generateToken, hashToken } from "./auth/token";
-import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf, FIRST_CURSOR } from "./connection";
+import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf, FIRST_CURSOR, type ServerFrame } from "./connection";
 import { createIdGenerator, Ulid } from "./db/ids";
 import migrations from "./db/migrations";
 import { resolveParticipant, type Participant } from "./db/participants";
 import * as schema from "./db/schema";
 import { ensureSystemParticipant } from "./db/system";
 import { missedBy, recipientsOf } from "./messages/delivery";
-import { history, post, toViews, type HistoryInput, type MessageView, type PostInput } from "./messages/messages";
+import { history, post, toViews, type HistoryInput, type PostInput } from "./messages/messages";
 import {
   createParticipant,
   listParticipants,
@@ -243,12 +243,6 @@ export class Workspace extends DurableObject<Env> {
     return actor ? run(actor) : fail("unauthenticated");
   }
 }
-
-export type ServerFrame =
-  | { type: "hello"; participant: Pick<Participant, "id" | "kind" | "handle"> }
-  | { type: "caught_up"; cursor: string; more: boolean }
-  | { type: "message"; message: MessageView }
-  | { type: "result"; id: string | number | null; result: object };
 
 /** 唯一の Workspace を取得する。Durable Object を取るときは必ずここを通す。 */
 export const getWorkspace = (env: Env) =>

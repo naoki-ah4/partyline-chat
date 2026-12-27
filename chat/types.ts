@@ -1,18 +1,20 @@
+import type { ServerFrame } from "../connection";
+import type { history, post } from "../messages/messages";
+import type { listParticipants } from "../participants/participants";
 import type { Failure } from "../result";
-import type { ServerFrame, Workspace } from "../workspace";
+import type { listRooms } from "../rooms/rooms";
 
-// 画面が扱うデータの型。サーバーの戻り値から取るので、形が変われば型チェックで気付ける。
+// クライアント(画面と `agents/`)が扱うデータの型。サーバーの戻り値から取るので、形が変われば型チェックで気付ける。
 
-type Success<T> = Extract<Awaited<T>, { ok: true }>;
-type ResultOf<Method extends "post" | "history" | "listRooms" | "listParticipants"> = Success<ReturnType<Workspace[Method]>>;
+type ResultOf<Method extends (...args: any[]) => unknown> = Extract<ReturnType<Method>, { ok: true }>;
 
 export type { MessageView } from "../messages/messages";
-export type Rooms = ResultOf<"listRooms">;
+export type Rooms = ResultOf<typeof listRooms>;
 export type Room = Rooms["rooms"][number];
-export type ParticipantView = ResultOf<"listParticipants">["participants"][number];
+export type ParticipantView = ResultOf<typeof listParticipants>["participants"][number];
 export type Me = Extract<ServerFrame, { type: "hello" }>["participant"];
-export type PostResult = ResultOf<"post">;
-export type HistoryResult = ResultOf<"history">;
+export type PostResult = ResultOf<typeof post>;
+export type HistoryResult = ResultOf<typeof history>;
 
 /**
  * サーバーに届く前後の失敗。

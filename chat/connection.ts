@@ -1,4 +1,4 @@
-import type { ServerFrame } from "../workspace";
+import type { ServerFrame } from "../connection";
 import type { Me, MessageView, Outcome } from "./types";
 
 /** signed_out は Access のログイン切れ、disabled は参加者の無効化。どちらも、繋ぎ直しても戻らない。 */
@@ -18,6 +18,10 @@ type Options = {
   open: (after: string | null) => WebSocket;
   /** 繋がらなかったときに、繋ぎ直して戻る見込みがあるかを調べる。 */
   diagnose: () => Promise<Diagnosis>;
+  /** 最初に繋ぐときの位置。省略すると、過去の分は届かない。 */
+  cursor?: string | null;
+  /** 追いつきが終わったとき。`cursor` までは、すべて届いている。 */
+  onCaughtUp?: (cursor: string) => void;
   onStatus: (status: Status) => void;
   onHello: (me: Me) => void;
   onMessage: (message: MessageView) => void;
@@ -27,11 +31,10 @@ type Options = {
  * サーバーとの WebSocket を保つ。切れたら、最後に受け取った位置から繋ぎ直す。
  * `online` になるのは、追いつきがすべて終わってから。
  */
-export const createConnection = ({ open, diagnose, onStatus, onHello, onMessage }: Options) => {
+export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, onStatus, onHello, onMessage }: Options) => {
   let socket: WebSocket | null = null;
   let running = false;
   let caughtUp = false;
-  let cursor: string | null = null;
   let failures = 0;
   let nextFrameId = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -113,6 +116,7 @@ export const createConnection = ({ open, diagnose, onStatus, onHello, onMessage 
           return;
         }
         caughtUp = true;
+        onCaughtUp?.(cursor);
         failures = 0;
         pingTimer = setInterval(ping, PING_INTERVAL_MS);
         onStatus("online");
