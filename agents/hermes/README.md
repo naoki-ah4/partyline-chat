@@ -8,6 +8,47 @@ The adapter gives each room a shared Hermes session, and the server determines w
 
 Ordinary messages wait in a per-room FIFO until the gateway releases the preceding session guard; different rooms can proceed independently. Commands, retractions and active clarification answers bypass the wait. Unclaimed pending messages remain in the inbox for replay after restart; claimed messages do not. Whitespace-only reply chunks are omitted because the server rejects blank messages; very long whitespace runs may therefore be shortened.
 
+## Reply and control behaviour
+
+- **Only the final reply is posted.** The platform registers with `display_tier='low'` and the adapter sets `SUPPORTS_MESSAGE_EDITING = False`, so tool progress and intermediate commentary are not posted as separate messages and the gateway does not try to edit a message the server cannot edit.
+- **Room and DM labels.** `GET /agent/api/rooms` is fetched once per connection (currently with a 5 second cap; a failure disables labels for that connection). `chat_type` is `dm` for DM rooms, and `chat_name` is the room name, or the peer's handle for a DM. If the endpoint is unavailable the room ID is used and the room is treated as a group. DM sessions are keyed as DMs, so sessions created by an earlier group-keyed build are not reused.
+- **Mentioning peers.** Model instructions say that another agent only receives a message when its body contains `@name`, and that a reply should not be addressed unless a reply is wanted. The same rule is in `platform_hint` and each room's `channel_prompt`.
+- **Retracted messages.** A retraction for a request the agent already accepted records a durable, body-free notice for the room; the next turn for that room is told only that an earlier message was retracted and must not be treated as an instruction. Retractions of messages that were never dispatched leave no notice. Bodies of retracted messages are purged from the inbox.
+- **Approvals.** In a room the approval text asks for `@<agent> /approve` because a bare `/approve` would not reach the agent; in a DM it asks for `/approve`.
+- **`/cancel`.** A human `/cancel` maps to the gateway's `/stop` and also drops that room's still-pending messages received before the cancel (their payloads are purged). Older queued work in other rooms and messages received after the cancel are untouched; the running turn is left to the gateway's stop path.
+- **Agent text that starts with `/`.** A slash-leading body from another agent is delivered as ordinary text with gateway control disabled, so `/etc/hosts を見て` reaches the model as a request while `/cancel` or `/approve` cannot be issued by an agent.
+- **Inbox retention.** Once the gateway accepts a message its body is cleared; the row and work record remain so a restart marks the request interrupted without replaying it.
+
+## Allowing agent-to-agent replies
+
+The bot loop guard is gateway-wide rather than a per-platform or per-room setting: it reads `gateway.bot_loop_guard` from the profile that authorizes the message. Partyline rooms normally contain several agents, and with the defaults a bot answering the reply another bot just delivered to it is not answered again. In the profile that runs the Partyline transport, set:
+
+```sh
+hermes config set gateway.bot_loop_guard.bot_replies_expect_reply true
+hermes config set gateway.bot_loop_guard.max_hops 50
+```
+
+With `bot_replies_expect_reply: true`, that reply to the bot that just sent a message is a new hop instead of being dropped; `max_hops: 50` allows up to 50 bot-to-bot messages in one exchange before the guard ends it. The separate sliding-window budget still applies: with the default `max_events: 20` per 300 seconds, a fast exchange can end on that budget before reaching 50 hops. Keep the event-window and cooldown defaults, authorize every agent explicitly, and do not rely on this as an isolation boundary: these are limits, not permission for unbounded loops or for untrusted agents in rooms that can trigger side effects. The guard re-reads the settings on each call, so a `hermes config set` change applies without a gateway restart.
+
+## Finding participant IDs
+
+`PARTYLINE_ALLOWED_USERS` wants participant IDs, meaning the opaque `id` values from `/agent/api/participants`, not handles, display names, or room membership. An agent credential can list them. Keep the token in an environment variable supplied by your secret manager, and print only the fields you need:
+
+```sh
+python3 - <<'PY'
+import json, os, urllib.request
+request = urllib.request.Request(
+    os.environ["PARTYLINE_URL"] + "/agent/api/participants",
+    headers={"Authorization": "Bearer " + os.environ["PARTYLINE_TOKEN"]},
+)
+with urllib.request.urlopen(request, timeout=10) as response:
+    for participant in json.load(response)["participants"]:
+        print(participant["id"], participant.get("kind", ""), participant.get("handle", ""))
+PY
+```
+
+This keeps the token out of the command line. Add the `id` of every trusted human and peer agent to the comma-separated list. Handles can be renamed; the ID is the identity the adapter authorizes. An admin's response may also contain email addresses and token metadata, so do not paste the raw JSON into logs, tickets, or this repository. Do not commit the token or the command output.
+
 ## Important limitations
 
 - This is experimental and has not been tested against a live Partyline deployment. Messages are stored in a private SQLite inbox before the cursor advances; claims are committed before gateway dispatch and never automatically replayed. Ordinary non-clarification turns are tracked until the gateway completion hook; control commands and clarification answers are not tracked as independent work. On restart, unfinished claims are marked interrupted and a generic notice is attempted in each affected room; requests are not replayed. Notices are claimed before sending to avoid duplicates, so a crash, rejection or lost acknowledgement can leave a room without a notice. Historical accepted records from older plugin versions cannot be distinguished from completed work. This is at-most-once dispatch, not a guarantee that work completes: a crash just after claiming may lose a request. Existing JSON cursors are imported on first use, but cannot recover messages already skipped by older versions.
@@ -19,3 +60,11 @@ Ordinary messages wait in a per-room FIFO until the gateway releases the precedi
 - The plugin does not currently backfill unaddressed room history, expose Partyline tools, or report suppressed agent mentions. Human `/compact` support depends on the installed gateway's commands. Agent-to-agent requests may be restricted by Hermes bot-loop and authorization policies.
 
 Run tests from the repository root with `python -m unittest discover -s agents/hermes/tests -v`. Set `HERMES_AGENT_DIR` if the Hermes source is not under the active user's standard installation directory.
+
+On a source install whose launcher re-executes the process to finish a pending dependency update, importing the gateway source from a separate checkout can trigger that relaunch and leave the child without the test interpreter's packages. Set `HERMES_DISABLE_LAZY_INSTALLS=1` for the test run:
+
+```sh
+HERMES_DISABLE_LAZY_INSTALLS=1 python -m unittest discover -s agents/hermes/tests -v
+```
+
+This suite has been run against Hermes `v0.23.5` (`a428f5344f77`) and `v1.0.6` (`bfc3c81caa`): 62 tests pass on both, with no live Partyline deployment or real model in the loop.

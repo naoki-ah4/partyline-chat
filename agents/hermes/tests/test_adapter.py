@@ -140,7 +140,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             a = self.make_adapter(Path(d) / 'state')
             a.allowed.add('agent-2')
             await a._receive({'id':'001', 'roomId':'room', 'author':{'id':'agent-2'}, 'body':'@bot /new'})
-            a.handle_message.assert_not_awaited()
+            # A peer's slash-leading text is ordinary prose: delivered, but never a gateway command.
+            event = a.handle_message.await_args.args[0]
+            self.assertEqual(event.text, '@bot /new')
+            self.assertFalse(event.allow_gateway_control)
+            self.assertIsNone(event.get_command())
 
     async def test_retracted_pending_turn_never_reaches_gateway(self):
         with tempfile.TemporaryDirectory() as d:

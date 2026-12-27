@@ -29,6 +29,30 @@ class Agent:
         self.stop.set()
 
 
+class AsyncAdmissions:
+    """Async view of a synchronous fake ledger.
+
+    Hermes 1.0.6 reaches admissions through ``store.aio`` on the
+    receipt/cancel path; older releases use the synchronous methods only.
+    Returning the same objects from both views keeps one fake valid on both.
+    """
+
+    def __init__(self, ledger):
+        self._ledger = ledger
+
+    async def get(self, *, admission_id):
+        return self._ledger.get(admission_id=admission_id)
+
+    async def list(self, *, session_id):
+        return self._ledger.list(session_id=session_id)
+
+    async def match(self, **kwargs):
+        return self._ledger.match(**kwargs)
+
+    async def cancel(self, **kwargs):
+        raise AssertionError('unexpected async cancel in this test')
+
+
 class RetractionAuthorityTests(unittest.IsolatedAsyncioTestCase):
     async def test_duplicate_principal_request_across_sessions_is_not_cancelled(self):
         from persistence import ProfileScope
@@ -199,7 +223,7 @@ class RetractionAuthorityTests(unittest.IsolatedAsyncioTestCase):
             ledger.match = lambda **kw: [ledger.row] if ledger.row else []
             ledger.get = lambda *, admission_id: ledger.row if admission_id == 'a1' else None
             ledger.list = lambda *, session_id: [ledger.row] if ledger.row and session_id == 's1' else []
-            store = SimpleNamespace(admissions=ledger, lineage=SimpleNamespace(lineage=lambda sid: [sid]), sessions=SimpleNamespace(get=lambda sid: SimpleNamespace(runtime_revision=1, runtime_generation=7)))
+            store = SimpleNamespace(admissions=ledger, aio=SimpleNamespace(admissions=AsyncAdmissions(ledger)), lineage=SimpleNamespace(lineage=lambda sid: [sid]), sessions=SimpleNamespace(get=lambda sid: SimpleNamespace(runtime_revision=1, runtime_generation=7)))
             runner = SimpleNamespace(session_store=SimpleNamespace(_generate_session_key=lambda source: 'room', lookup_by_session_key=lambda key: SimpleNamespace(session_id='s1')))
             authority = SessionAuthority(runner, profile_id='p', instance_id='i', epoch=1, persistence=store)
             runner.session_authority = authority
