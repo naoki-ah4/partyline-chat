@@ -64,7 +64,7 @@ export const ParticipantsPage = () => {
               onSelect: () =>
                 confirm({
                   title: `@${handle} を管理者にしますか?`,
-                  description: "ルームと参加者をすべて管理できるようになります。",
+                  description: "ルーム、参加者、設定をすべて管理できるようになります。",
                   action: "管理者にする",
                   run: () => update(id, { role: "admin" }),
                 }),

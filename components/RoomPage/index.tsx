@@ -13,6 +13,7 @@ import { PageHeader } from "../PageHeader";
 import { Timeline } from "../Timeline";
 import { useNarrow } from "../useNarrow";
 import { WorkingNotice } from "../WorkingNotice";
+import { RoomMenu } from "./menu";
 import styles from "./index.module.css";
 
 export const RoomPage = ({ roomId }: { roomId: string }) => {
@@ -69,7 +70,9 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
     };
     return (
       <>
-        <PageHeader title={room.name} icon={<IconHash size={20} />} />
+        <PageHeader title={room.name} icon={<IconHash size={20} />}>
+          <RoomMenu room={room} />
+        </PageHeader>
         <div className={styles.message}>
           <p>このルームには参加していません。参加するとメッセージを表示できます。</p>
           {isAdmin && (
@@ -96,6 +99,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
           <IconUsers size={20} />
           <span>{members.length}</span>
         </IconButton>
+        <RoomMenu room={room} />
       </PageHeader>
       <div className={styles.body}>
         <div className={styles.conversation}>

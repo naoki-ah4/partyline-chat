@@ -3,11 +3,13 @@ import { useState, type FormEvent } from "react";
 import { api } from "../../chat/api";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
-import type { Outcome, ParticipantView, Reason } from "../../chat/types";
+import type { ParticipantView } from "../../chat/types";
 import { Button } from "../Button";
 import { useConfirm } from "../Dialog/confirm";
 import { Field } from "../Field";
 import { IconButton } from "../IconButton";
+import { Saved } from "../Saved";
+import { useOperation } from "../useOperation";
 import styles from "./index.module.css";
 
 export const HANDLE_RULE = "半角の英小文字、数字、-、_ で32文字まで。all、agents、everyone、here は使用できません。";
@@ -30,37 +32,6 @@ export const ParticipantEditor = ({ participant, issuedToken, onIssue }: EditorP
     </div>
   );
 };
-
-/** 保存などの操作を実行し、その結果を操作の近くに出す。 */
-const useOperation = () => {
-  const { client } = useChat();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-
-  const run = async <T extends object>(operation: Promise<Outcome<T>>, overrides?: Partial<Record<Reason, string>>) => {
-    setBusy(true);
-    setDone(false);
-    const result = await operation;
-    if (result.ok) await client.refresh();
-    setBusy(false);
-    setDone(result.ok);
-    setError(result.ok ? null : explain(result.error, overrides));
-    return result;
-  };
-  return { busy, error, done, run };
-};
-
-const Saved = ({ shown, children }: { shown: boolean; children: string }) => (
-  <p role="status" className={styles.saved}>
-    {shown && (
-      <>
-        <IconCheck size={16} />
-        <span>{children}</span>
-      </>
-    )}
-  </p>
-);
 
 const ProfileForm = ({ participant }: { participant: ParticipantView }) => {
   const { busy, error, done, run } = useOperation();

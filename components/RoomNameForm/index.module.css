@@ -1,0 +1,5 @@
+.form {
+  display: grid;
+  justify-items: end;
+  gap: 16px;
+}

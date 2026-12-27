@@ -1,4 +1,4 @@
-import { IconHash, IconLoader2, IconPlayerPause, IconPlus, IconUsers, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconHash, IconLoader2, IconPlayerPause, IconPlus, IconSettings, IconUsers, IconX } from "@tabler/icons-react";
 import { Link } from "crossbuck/client";
 import { useState } from "react";
 import { useChat } from "../../chat/context";
@@ -19,6 +19,7 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
   const [startingDm, setStartingDm] = useState(false);
   const { openDm } = useOpenDm();
   const rooms = (state.rooms ?? []).filter((room) => !room.archived);
+  const archived = (state.rooms ?? []).filter((room) => room.archived);
 
   const label = (room: Room) => {
     if (room.kind === "room") {
@@ -41,7 +42,7 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
   };
 
   const roomLink = (room: Room) => {
-    const unread = unreadCount(state, room.id);
+    const unread = room.archived ? 0 : unreadCount(state, room.id);
     return (
       <li key={room.id}>
         <Link href={`/rooms/${room.id}`} onClick={onClose} aria-current={path === `/rooms/${room.id}` ? "page" : undefined} className={styles.link}>
@@ -111,6 +112,15 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
           </IconButton>
         </div>
         <ul className={styles.list}>{dms.map(roomLink)}</ul>
+        {archived.length > 0 && (
+          <details className={styles.archived} open={archived.some((room) => path === `/rooms/${room.id}`)}>
+            <summary>
+              <IconChevronRight size={16} />
+              <span>アーカイブ済み</span>
+            </summary>
+            <ul className={styles.list}>{archived.map(roomLink)}</ul>
+          </details>
+        )}
       </div>
       <div className={styles.footer}>
         {state.paused && (
@@ -124,6 +134,12 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
           <span className={styles.name}>参加者</span>
           {self && <span className={styles.self}>@{self.handle}</span>}
         </Link>
+        {isAdmin && (
+          <Link href="/settings" onClick={onClose} aria-current={path === "/settings" ? "page" : undefined} className={styles.link}>
+            <IconSettings size={18} />
+            <span className={styles.name}>設定</span>
+          </Link>
+        )}
       </div>
       {createRoom.dialog}
       <PeoplePicker

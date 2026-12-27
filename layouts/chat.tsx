@@ -21,7 +21,7 @@ export const ChatLayout = ({ children }: { children: ReactNode }) => {
   // 広い画面では一覧がいつも出ている。幅が変わったら、開いていた分は閉じる。
   useEffect(() => setMenuOpen(false), [narrow]);
 
-  const unread = Object.keys(state.readings).reduce((sum, roomId) => sum + unreadCount(state, roomId), 0);
+  const unread = (state.rooms ?? []).filter((room) => !room.archived).reduce((sum, room) => sum + unreadCount(state, room.id), 0);
   return (
     <ChatContext value={{ client, state, path, setPath, openMenu: () => setMenuOpen(true) }}>
       <title>{unread > 0 ? `(${unread > 99 ? "99+" : unread}) partyline` : "partyline"}</title>

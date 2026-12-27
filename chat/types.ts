@@ -3,6 +3,7 @@ import type { history, post } from "../messages/messages";
 import type { listParticipants } from "../participants/participants";
 import type { Failure } from "../result";
 import type { listRooms } from "../rooms/rooms";
+import type { getSettings } from "../settings/settings";
 
 // クライアント(画面と `agents/`)が扱うデータの型。サーバーの戻り値から取るので、形が変われば型チェックで気付ける。
 
@@ -14,6 +15,7 @@ export type Rooms = ResultOf<typeof listRooms>;
 export type Room = Rooms["rooms"][number];
 export type ParticipantView = ResultOf<typeof listParticipants>["participants"][number];
 export type Me = Extract<ServerFrame, { type: "hello" }>["participant"];
+export type Settings = ResultOf<typeof getSettings>["settings"];
 export type PostResult = ResultOf<typeof post>;
 export type HistoryResult = ResultOf<typeof history>;
 

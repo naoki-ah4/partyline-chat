@@ -1,7 +1,9 @@
 import type { CreateParticipantInput, UpdateParticipantInput, UpdateProfileInput } from "../participants/participants";
+import type { UpdateRoomInput } from "../rooms/rooms";
+import type { UpdateSettingsInput } from "../settings/settings";
 import type { InferInput } from "valibot";
 import type { Diagnosis } from "./connection";
-import type { Outcome, ParticipantView, Room, Rooms } from "./types";
+import type { Outcome, ParticipantView, Room, Rooms, Settings } from "./types";
 
 /** 返事のない通信をいつまでも待つと、繋ぎ直しや一覧の取り直しが止まってしまう。 */
 const TIMEOUT_MS = 10_000;
@@ -26,6 +28,9 @@ export const api = {
   rooms: () => request<Rooms>("GET", "/rooms"),
   participants: () => request<{ participants: ParticipantView[] }>("GET", "/participants"),
   createRoom: (name: string) => request<{ room: Pick<Room, "id"> }>("POST", "/rooms", { name }),
+  updateRoom: (id: string, changes: Omit<InferInput<typeof UpdateRoomInput>, "roomId">) => request("PATCH", `/rooms/${id}`, changes),
+  settings: () => request<{ settings: Settings }>("GET", "/settings"),
+  updateSettings: (changes: InferInput<typeof UpdateSettingsInput>) => request<{ settings: Settings }>("PATCH", "/settings", changes),
   openDm: (participantId: string) => request<{ roomId: string }>("POST", "/dms", { participantId }),
   setMember: (roomId: string, participantId: string, member: boolean) =>
     request(member ? "PUT" : "DELETE", `/rooms/${roomId}/members/${participantId}`),
