@@ -1,15 +1,15 @@
-import { IconDoorExit, IconUserMinus, IconX } from "@tabler/icons-react";
+import { IconDoorExit, IconUserMinus, IconUserPlus, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { api } from "../../chat/api";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
 import type { ParticipantView, Room } from "../../chat/types";
 import { ActionMenu } from "../ActionMenu";
-import { Button } from "../Button";
 import { useConfirm } from "../Dialog/confirm";
 import { DrawerClose } from "../Drawer";
 import { IconButton } from "../IconButton";
 import { Person } from "../Person";
+import { AddMembersDialog } from "./add-members";
 import styles from "./index.module.css";
 
 type Props = { room: Room; members: ParticipantView[]; /** 引き出しの中に出しているか。閉じるボタンを付ける。 */ inDrawer: boolean };
@@ -17,21 +17,13 @@ type Props = { room: Room; members: ParticipantView[]; /** 引き出しの中に
 /** ルームのメンバー。admin は、ここで追加したりキックしたりする。 */
 export const MemberPanel = ({ room, members, inDrawer }: Props) => {
   const { client, state, isAdmin } = useChat();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const { dialog, confirm } = useConfirm();
-  const candidates = (state.participants ?? []).filter(({ id, disabled }) => !disabled && !room.members.includes(id));
 
   const setMember = async (participant: ParticipantView, member: boolean) => {
     const result = await api.setMember(room.id, participant.id, member);
     await client.refresh();
     return result.ok ? null : explain(result.error);
-  };
-
-  const add = async (participant: ParticipantView) => {
-    setBusy(true);
-    setError(await setMember(participant, true));
-    setBusy(false);
   };
 
   const removal = (member: ParticipantView) =>
@@ -43,6 +35,11 @@ export const MemberPanel = ({ room, members, inDrawer }: Props) => {
     <div className={styles.panel}>
       <div className={styles.head}>
         <h2>メンバー</h2>
+        {isAdmin && (
+          <IconButton label="メンバーを追加" onClick={() => setAdding(true)}>
+            <IconUserPlus size={20} />
+          </IconButton>
+        )}
         {inDrawer && (
           <DrawerClose
             render={
@@ -82,26 +79,8 @@ export const MemberPanel = ({ room, members, inDrawer }: Props) => {
           );
         })}
       </ul>
-      {isAdmin && candidates.length > 0 && (
-        <>
-          <h3 className={styles.heading}>メンバーを追加</h3>
-          {error && (
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-          )}
-          <ul className={styles.list}>
-            {candidates.map((candidate) => (
-              <Person key={candidate.id} participant={candidate}>
-                <Button disabled={busy} aria-label={`@${candidate.handle} を追加`} onClick={() => void add(candidate)}>
-                  追加
-                </Button>
-              </Person>
-            ))}
-          </ul>
-        </>
-      )}
       {dialog}
+      <AddMembersDialog room={room} open={adding} onClose={() => setAdding(false)} onAdd={(participant) => setMember(participant, true)} />
     </div>
   );
 };

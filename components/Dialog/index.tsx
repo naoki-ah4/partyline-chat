@@ -8,12 +8,14 @@ type Props = {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** 外側を押しても閉じるか。入力するものでは、書きかけを失わないように閉じない。 */
+  dismissible?: boolean;
   children: ReactNode;
 };
 
-/** 入力のためのダイアログ。書きかけを失わないように、外側を押しても閉じない。 */
-export const Dialog = ({ open, onClose, title, children }: Props) => (
-  <Base.Root open={open} onOpenChange={(next) => !next && onClose()} disablePointerDismissal>
+/** 題名と閉じるボタンの付いたダイアログ。 */
+export const Dialog = ({ open, onClose, title, dismissible = false, children }: Props) => (
+  <Base.Root open={open} onOpenChange={(next) => !next && onClose()} disablePointerDismissal={!dismissible}>
     <Base.Portal>
       <Base.Backdrop className={styles.backdrop} />
       <Base.Popup className={styles.dialog}>
