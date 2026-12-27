@@ -9,9 +9,25 @@
   flex: none;
   align-items: center;
   height: 56px;
-  padding: 0 8px 0 18px;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+  padding: 0 10px 0 6px;
+  border-radius: 8px;
+  color: var(--ink);
   font-size: 17px;
   font-weight: 700;
+  text-decoration: none;
+}
+
+.home:hover {
+  background: var(--hover);
 }
 
 .scroll {

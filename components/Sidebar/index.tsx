@@ -7,6 +7,7 @@ import type { Room } from "../../chat/types";
 import { Avatar } from "../Avatar";
 import { DrawerClose } from "../Drawer";
 import { IconButton } from "../IconButton";
+import { Logo } from "../Logo";
 import { PeoplePicker } from "../PeoplePicker";
 import { useOpenDm } from "../useOpenDm";
 import { useCreateRoom } from "./create-room";
@@ -76,7 +77,10 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
   return (
     <nav aria-label="ルームと DM" className={styles.sidebar}>
       <div className={styles.brand}>
-        <span className={styles.name}>partyline</span>
+        <Link href="/" onClick={onClose} className={styles.home}>
+          <Logo size={26} />
+          <span>partyline</span>
+        </Link>
         {onClose && (
           <DrawerClose
             render={
