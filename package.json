@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/m-plus-2": "^6.0.0",
     "@hono/valibot-validator": "^0.6.3",
     "@tabler/icons-react": "^3.62.0",
     "crossbuck": "^0.0.2",

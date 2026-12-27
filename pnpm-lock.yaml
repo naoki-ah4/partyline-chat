@@ -169,6 +169,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.10.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fontsource-variable/m-plus-2':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@hono/valibot-validator':
         specifier: ^0.6.3
         version: 0.6.3(hono@5.0.5)(valibot@1.6.0(typescript@7.1.2))
@@ -822,6 +825,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@fontsource-variable/m-plus-2@6.0.0':
+    resolution: {integrity: sha512-B1R9mAGpfIySIQzAwse1IGBIflwZd8KhCVRVUZA8kJkyarrq/A5kF7Y9PaijmMYV9XrhMt+oLcqiZERQSbDTeA==}
 
   '@hono/node-server@2.2.0':
     resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
@@ -2554,6 +2560,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@fontsource-variable/m-plus-2@6.0.0': {}
 
   '@hono/node-server@2.2.0(hono@5.0.5)':
     dependencies:

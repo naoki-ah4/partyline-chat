@@ -1,4 +1,5 @@
 import type { DocumentProps } from "crossbuck";
+import "@fontsource-variable/m-plus-2/index.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 
