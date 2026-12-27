@@ -12,6 +12,7 @@ import { MemberPanel } from "../MemberPanel";
 import { PageHeader } from "../PageHeader";
 import { Timeline } from "../Timeline";
 import { useNarrow } from "../useNarrow";
+import { WorkingNotice } from "../WorkingNotice";
 import styles from "./index.module.css";
 
 export const RoomPage = ({ roomId }: { roomId: string }) => {
@@ -52,6 +53,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
       <>
         <PageHeader title={peer?.displayName ?? ""} icon={peer && <Avatar handle={peer.handle} participant={peer} small />} paused={state.paused && "全ルーム停止中"} />
         <Timeline key={roomId} roomId={roomId} />
+        <WorkingNotice roomId={roomId} />
         {peer?.disabled ? <p className={styles.message}>相手が無効になっているため、送信できません。</p> : <Composer roomId={roomId} members={peer ? [peer] : []} dm />}
       </>
     );
@@ -98,6 +100,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
       <div className={styles.body}>
         <div className={styles.conversation}>
           <Timeline key={roomId} roomId={roomId} />
+          <WorkingNotice roomId={roomId} />
           {room.archived ? <p className={styles.message}>このルームはアーカイブされているため、投稿できません。</p> : <Composer roomId={roomId} members={members} dm={false} />}
         </div>
         {showMembers && !narrow && (

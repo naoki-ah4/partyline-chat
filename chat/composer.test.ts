@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applySuggestion, complete, parseCommand } from "./composer";
+import { agentCommandOf, applySuggestion, complete, parseCommand } from "./composer";
 
 const members = [
   { handle: "hermes", displayName: "ヘルメス", kind: "agent" },
@@ -52,6 +52,12 @@ test("カーソルの位置に補完し、空白を1つ入れる", () => {
 
 test("DM では、ルームへのコマンドと全エージェント宛てを出さない", () => {
   const inDm = (text: string) => complete(text, text.length, [members[0]!], true)?.suggestions.map(({ value }) => value) ?? null;
-  expect(inDm("/")).toEqual(["/stop all", "/resume all"]);
+  expect(inDm("/")).toEqual(["/cancel", "/new", "/compact", "/stop all", "/resume all"]);
   expect(inDm("@")).toEqual(["@hermes"]);
+});
+
+test("エージェントへのコマンドは、それだけを書いたときに見分ける", () => {
+  expect(agentCommandOf(" /Cancel ")).toBe("cancel");
+  expect(agentCommandOf("@hermes /cancel")).toBeNull();
+  expect(agentCommandOf("/cancel して")).toBeNull();
 });

@@ -221,3 +221,36 @@ test("繋いだあとに認証できなくなっていれば、フレームを�
   expect(await socket.next()).toEqual({ type: "close", code: 4401 });
   expect(await sql("SELECT count(*) AS n FROM messages")).toEqual([{ n: 0 }]);
 });
+
+test("作業中かどうかは、ルームの人間に届く。後から繋いでも分かり、エージェントの接続が切れると消える", async () => {
+  const { connect, workspace, roomId, hermes, claude } = await setup();
+  const before = await connect(naoki);
+  const outsider = await connect(guest);
+  const other = await connect(claude.credential);
+  const agent = await connect(hermes.credential);
+  const elsewhere = unwrap(await workspace.createRoom(naoki, { name: "hermes がいない" })).room.id;
+
+  agent.send({ type: "working", id: 1, roomIds: [roomId, elsewhere] });
+
+  const working = { type: "working", roomId, participantIds: [hermes.id] };
+  expect(await before.next()).toEqual(working);
+  expect((await connect(naoki)).opening).toContainEqual(working);
+  agent.ws.close();
+  expect(await before.next()).toEqual({ ...working, participantIds: [] });
+  expect([await outsider.drain(), await other.drain()]).toEqual([[], []]);
+});
+
+test("作業中と言ったまま残っている古い接続より、新しい接続を信じる。人間は使えない", async () => {
+  const { connect, roomId, hermes } = await setup();
+  const viewer = await connect(naoki);
+  const stale = await connect(hermes.credential);
+  stale.send({ type: "working", id: 1, roomIds: [roomId] });
+  expect(await viewer.next()).toMatchObject({ participantIds: [hermes.id] });
+
+  const fresh = await connect(hermes.credential);
+  fresh.send({ type: "working", id: 1, roomIds: [] });
+  expect(await viewer.next()).toMatchObject({ type: "working", participantIds: [] });
+
+  viewer.send({ type: "working", id: 2, roomIds: [roomId] });
+  expect(await viewer.next()).toEqual({ type: "result", id: 2, result: { ok: false, error: "forbidden" } });
+});

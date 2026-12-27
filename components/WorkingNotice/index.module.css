@@ -1,0 +1,35 @@
+.area {
+  flex: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 20px 8px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.spinner {
+  flex: none;
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .notice {
+    padding-inline: 16px;
+  }
+}

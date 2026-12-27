@@ -9,6 +9,16 @@ export const COMMANDS = [
   { name: "refill", type: "refill", all: false, description: "エージェント同士の呼び出し回数をリセット" },
 ] as const;
 
+/** エージェントへのコマンド。画面では解釈せず、そのまま投稿して、受け取ったエージェントが実行する。 */
+const AGENT_COMMANDS = [
+  { name: "cancel", description: "作業を中止" },
+  { name: "new", description: "新しい会話を始める" },
+  { name: "compact", description: "これまでの会話を要約して圧縮" },
+];
+
+/** 本文が、宛先のないエージェントへのコマンドなら、その名前を返す。DM では宛先が要らないが、ルームでは誰にも届かない。 */
+export const agentCommandOf = (body: string) => AGENT_COMMANDS.find(({ name }) => body.trim().toLowerCase() === `/${name}`)?.name ?? null;
+
 export type Command = (typeof COMMANDS)[number];
 
 /**
@@ -39,7 +49,7 @@ const SUGGESTION_LIMIT = 8;
 
 /**
  * カーソルの手前にある書きかけの `@名前` か、先頭の `/コマンド` に対する候補を返す。なければ null。
- * DM では、全ルームへのコマンドと相手だけを出す。
+ * DM では、全ルームへのコマンドと相手だけを出す。相手がエージェントなら、エージェントへのコマンドも出す。
  */
 export const complete = (text: string, caret: number, members: Mentionable[], dm = false): Completion | null => {
   const before = text.slice(0, caret);
@@ -48,7 +58,9 @@ export const complete = (text: string, caret: number, members: Mentionable[], dm
   const command = /^\/([a-z]*(?: +[a-z]+)?)$/i.exec(before);
   if (command) {
     const typed = command[1]!.toLowerCase().replace(/ +/, " ");
-    const suggestions = COMMANDS.filter(({ name, all }) => name.startsWith(typed) && (all || !dm)).map(({ name, description }) => ({
+    const toAgent = dm && members.some(({ kind }) => kind === "agent") ? AGENT_COMMANDS : [];
+    const available = [...toAgent, ...COMMANDS.filter(({ all }) => all || !dm)];
+    const suggestions = available.filter(({ name }) => name.startsWith(typed)).map(({ name, description }) => ({
       value: `/${name}`,
       label: `/${name}`,
       description,

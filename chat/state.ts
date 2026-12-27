@@ -35,6 +35,8 @@ export type ChatState = {
   readings: Record<string, Reading>;
   /** 「ここから未読」の線。このルームの、`after` より後が未読だった。読んだあとも、見ている間は残す。 */
   divider: { roomId: string; after: string } | null;
+  /** ルームごとの、作業しているエージェントの ID。 */
+  working: Record<string, string[]>;
 };
 
 export const initialState: ChatState = {
@@ -48,6 +50,7 @@ export const initialState: ChatState = {
   signedOut: false,
   readings: {},
   divider: null,
+  working: {},
 };
 
 export const emptyTimeline: Timeline = { messages: [], loaded: false, hasOlder: false, error: null };

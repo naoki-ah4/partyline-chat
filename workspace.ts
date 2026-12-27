@@ -26,7 +26,14 @@ import {
 import { issueToken, revokeToken, type IssueTokenInput, type RevokeTokenInput } from "./participants/tokens";
 import { fail, ok, type Failure } from "./result";
 import { pause, refill, resume, type PauseInput, type RefillInput, type ResumeInput } from "./rooms/control";
+import { humansIn, type WorkingInput } from "./rooms/working";
 import { createRoom, listRooms, openDm, setMember, type CreateRoomInput, type OpenDmInput, type SetMemberInput } from "./rooms/rooms";
+
+/**
+ * 接続に持たせるデータ。Credential のほかに、エージェントがいま作業しているルームを持つ。
+ * 接続は deploy をまたいで残ることがあるので、形を変えるときは、前の形も読めるようにする。
+ */
+type Attachment = Credential & { working?: string[] };
 
 /** ワークスペース全体の状態を持つ Durable Object。インスタンスは1つだけ。 */
 export class Workspace extends DurableObject<Env> {
@@ -67,6 +74,11 @@ export class Workspace extends DurableObject<Env> {
     server.serializeAttachment(credential);
     this.send(server, { type: "hello", participant: { id: participant.id, kind: participant.kind, handle: participant.handle } });
     for (const message of messages) this.send(server, { type: "message", message });
+    if (participant.kind === "human") {
+      for (const [roomId, participantIds] of this.workingAgents()) {
+        if (humansIn(this.db, roomId).includes(participant.id)) this.send(server, { type: "working", roomId, participantIds });
+      }
+    }
     this.send(server, { type: "caught_up", cursor, more });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -89,7 +101,7 @@ export class Workspace extends DurableObject<Env> {
     const input = frame.output;
     let result: ReturnType<typeof this.handle>;
     try {
-      result = this.handle(credential, input);
+      result = this.handle(ws, credential, input);
     } catch (error) {
       // 返事をしないと、相手はいつまでも待つことになる。
       console.error(error);
@@ -102,7 +114,16 @@ export class Workspace extends DurableObject<Env> {
     this.send(ws, { type: "result", id: input.id, result });
   }
 
-  private handle(credential: Credential, frame: InferOutput<typeof ClientFrame>) {
+  /** 作業中のエージェントの接続が切れたら、作業中ではなくなったものとして知らせる。 */
+  override webSocketClose(ws: WebSocket) {
+    this.changeWorking(ws, []);
+  }
+
+  override webSocketError(ws: WebSocket) {
+    this.changeWorking(ws, []);
+  }
+
+  private handle(ws: WebSocket, credential: Credential, frame: InferOutput<typeof ClientFrame>) {
     switch (frame.type) {
       case "post":
         return this.post(credential, frame);
@@ -110,6 +131,8 @@ export class Workspace extends DurableObject<Env> {
         return this.history(credential, frame);
       case "read":
         return this.markRead(credential, frame);
+      case "working":
+        return this.setWorking(ws, credential, frame);
       case "pause":
         return this.pause(credential, frame);
       case "resume":
@@ -117,6 +140,44 @@ export class Workspace extends DurableObject<Env> {
       case "refill":
         return this.refill(credential, frame);
     }
+  }
+
+  private setWorking(ws: WebSocket, credential: Credential, { roomIds }: InferOutput<typeof WorkingInput>) {
+    return this.as(credential, (actor) => {
+      if (actor.kind !== "agent") return fail("forbidden");
+      const joined = new Set(this.db.select().from(schema.roomMembers).where(eq(schema.roomMembers.participantId, actor.id)).all().map(({ roomId }) => roomId));
+      // 前の接続が、切れたことに気付かれずに残っていることがある。最後に知らせてきた接続だけを信じる。
+      for (const other of this.ctx.getWebSockets(actor.id)) if (other !== ws) this.changeWorking(other, []);
+      this.changeWorking(ws, roomIds.filter((roomId) => joined.has(roomId)));
+      return ok({});
+    });
+  }
+
+  /** 接続が作業しているルームを変え、変わったルームの人間に知らせる。 */
+  private changeWorking(ws: WebSocket, roomIds: string[]) {
+    const attachment = ws.deserializeAttachment() as Attachment;
+    const before = attachment.working ?? [];
+    const changed = [...before.filter((roomId) => !roomIds.includes(roomId)), ...roomIds.filter((roomId) => !before.includes(roomId))];
+    if (changed.length === 0) return;
+    ws.serializeAttachment({ ...attachment, working: roomIds } satisfies Attachment);
+    const agents = this.workingAgents();
+    for (const roomId of changed) {
+      const frame = { type: "working", roomId, participantIds: agents.get(roomId) ?? [] } as const;
+      for (const humanId of humansIn(this.db, roomId)) {
+        for (const human of this.ctx.getWebSockets(humanId)) this.send(human, frame);
+      }
+    }
+  }
+
+  /** ルームごとの、作業しているエージェントの ID。 */
+  private workingAgents() {
+    const agents = new Map<string, string[]>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const { working = [] } = ws.deserializeAttachment() as Attachment;
+      const [participantId] = this.ctx.getTags(ws);
+      for (const roomId of working) agents.set(roomId, [...new Set([...(agents.get(roomId) ?? []), participantId!])]);
+    }
+    return agents;
   }
 
   /** Credential が指す参加者を返す。認証できなければ null。 */

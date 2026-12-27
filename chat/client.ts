@@ -71,7 +71,8 @@ export const createChatClient = () => {
       if (current) void loadLatest(current);
       sendReads();
     },
-    onHello: (me) => update({ ...state, me }),
+    // 切れている間に終わった作業は、知らせが届かない。繋ぎ直すたびに、いったん空にする。
+    onHello: (me) => update({ ...state, me, working: {} }),
     onMessage(message) {
       update(receiveMessage(state, message));
       if (message.roomId === current) read();
@@ -80,6 +81,7 @@ export const createChatClient = () => {
         state.rooms?.some((room) => room.id === message.roomId && room.joined) && state.participants?.some(({ id }) => id === message.author.id);
       if (message.author.id === SYSTEM_ID || !known) void refresh();
     },
+    onWorking: (roomId, participantIds) => update({ ...state, working: { ...state.working, [roomId]: participantIds } }),
     onRead: (roomId, reading) => update(receiveReading(state, roomId, reading)),
   });
 

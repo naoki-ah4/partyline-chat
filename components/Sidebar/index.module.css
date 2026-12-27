@@ -94,6 +94,28 @@
   color: var(--warning);
 }
 
+.working {
+  display: flex;
+  flex: none;
+  color: var(--sub);
+}
+
+.working > svg {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working > svg {
+    animation: none;
+  }
+}
+
 .unread {
   flex: none;
   min-width: 22px;

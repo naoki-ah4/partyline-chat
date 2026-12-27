@@ -1,4 +1,4 @@
-import { IconHash, IconPlayerPause, IconPlus, IconUsers, IconX } from "@tabler/icons-react";
+import { IconHash, IconLoader2, IconPlayerPause, IconPlus, IconUsers, IconX } from "@tabler/icons-react";
 import { Link } from "crossbuck/client";
 import { useState } from "react";
 import { useChat } from "../../chat/context";
@@ -50,6 +50,12 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
             <span className={styles.paused}>
               <IconPlayerPause size={14} />
               <span>停止中</span>
+            </span>
+          )}
+          {(state.working[room.id] ?? []).length > 0 && (
+            <span className={styles.working}>
+              <IconLoader2 size={16} />
+              <span className={styles.hidden}>作業中</span>
             </span>
           )}
           {unread > 0 && (

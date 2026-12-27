@@ -1,7 +1,7 @@
 import { IconArrowUp } from "@tabler/icons-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { applySuggestion, complete, parseCommand, type Command } from "../../chat/composer";
+import { agentCommandOf, applySuggestion, complete, parseCommand, type Command } from "../../chat/composer";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
 import { isComposing } from "../../chat/ime";
@@ -22,6 +22,7 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
   const [dismissed, setDismissed] = useState(false);
 
   const mentionable = members.filter((member) => !member.disabled && member.id !== state.me?.id);
+  const toAgent = dm && mentionable.some(({ kind }) => kind === "agent");
   const completion = dismissed || sending ? null : complete(text, caret, mentionable, dm);
   const active = completion && Math.min(selected, completion.suggestions.length - 1);
 
@@ -50,7 +51,12 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
       return;
     }
     if (parsed && dm && !parsed.command.all) {
-      setNotice({ kind: "error", text: `/${parsed.command.name} は DM では使用できません。` });
+      setNotice({ kind: "error", text: `/${parsed.command.name} は DM では使用できません。${toAgent && parsed.command.name === "stop" ? "作業を中止するには /cancel を送信してください。" : ""}` });
+      return;
+    }
+    const agentCommand = agentCommandOf(text);
+    if (agentCommand && !dm) {
+      setNotice({ kind: "error", text: `ルームでは「@メンション名 /${agentCommand}」のように、宛先を付けて送信してください。` });
       return;
     }
     if (text.length > BODY_MAX_LENGTH) {
