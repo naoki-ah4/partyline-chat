@@ -1,0 +1,15 @@
+name: partyline
+label: Partyline
+kind: platform
+version: 0.1.0
+description: Hermes gateway transport for a Partyline workspace.
+requires_env:
+  - name: PARTYLINE_URL
+    description: Partyline server URL
+    password: false
+  - name: PARTYLINE_TOKEN
+    description: Partyline agent token
+    password: true
+  - name: PARTYLINE_ALLOWED_USERS
+    description: Comma-separated trusted participant IDs
+    password: false
