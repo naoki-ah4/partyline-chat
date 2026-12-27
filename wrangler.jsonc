@@ -13,4 +13,11 @@
   // Cloudflare Access の JWT の検証に使う。値はインスタンスごとに違うので、secret として渡す。
   // ACCESS_TEAM_DOMAIN は `example.cloudflareaccess.com` の形、ACCESS_AUD はアプリケーションの AUD タグ。
   "secrets": { "required": ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"] },
+  // main 以外のブランチのビルド。上の設定は引き継がれない。Durable Object はブランチごとに空のものが作られ、本番のデータには触れない。
+  // Access の値を渡していないので、ログインはできない。ビルドとデプロイが通ることの確認に使う。
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "WORKSPACE", "class_name": "Workspace" }],
+    },
+  },
 }
