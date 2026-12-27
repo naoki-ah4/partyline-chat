@@ -2,13 +2,15 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   object-fit: cover;
-  background: light-dark(oklch(0.88 0.06 var(--hue)), oklch(0.4 0.07 var(--hue)));
-  color: light-dark(oklch(0.36 0.09 var(--hue)), oklch(0.92 0.05 var(--hue)));
-  font: 600 12px/1 var(--mono);
+  background: var(--selected);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .human {

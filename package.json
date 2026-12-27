@@ -1,6 +1,8 @@
 {
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
     "@hono/valibot-validator": "^0.6.3",
+    "@tabler/icons-react": "^3.62.0",
     "crossbuck": "^0.0.2",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.0",

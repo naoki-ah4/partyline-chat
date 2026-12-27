@@ -1,3 +1,4 @@
+import { IconArrowUp } from "@tabler/icons-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { applySuggestion, complete, parseCommand, type Command } from "../../chat/composer";
@@ -7,6 +8,7 @@ import { isComposing } from "../../chat/ime";
 import { emptyComposer, type ComposerState, type Notice } from "../../chat/state";
 import type { ParticipantView } from "../../chat/types";
 import { BODY_MAX_LENGTH } from "../../messages/limits";
+import { IconButton } from "../IconButton";
 import styles from "./index.module.css";
 
 /** 入力欄。`@` で宛先、`/` でコマンドを補完する。 */
@@ -138,7 +140,7 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
           ref={field}
           rows={1}
           aria-label="メッセージ"
-          placeholder="メッセージを入力(@ でメンション、/ でコマンド)"
+          placeholder="メッセージを入力"
           autoComplete="off"
           aria-autocomplete="list"
           aria-controls={completion ? listId : undefined}
@@ -151,9 +153,9 @@ export const Composer = ({ roomId, members }: { roomId: string; members: Partici
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
         />
-        <button type="submit" className={styles.send} disabled={sending || text.trim() === "" || state.status !== "online"}>
-          送信
-        </button>
+        <IconButton type="submit" label="送信" variant="primary" disabled={sending || text.trim() === "" || state.status !== "online"}>
+          <IconArrowUp size={20} />
+        </IconButton>
       </div>
     </form>
   );

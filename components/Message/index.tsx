@@ -1,3 +1,4 @@
+import { IconInfoCircle, IconSpeakerphone } from "@tabler/icons-react";
 import { memo, useMemo } from "react";
 import { formatClock, sentAt } from "../../chat/time";
 import type { MessageView, ParticipantView } from "../../chat/types";
@@ -41,7 +42,12 @@ export const Message = memo(({ message, author, meId, continued }: Props) => {
             {clock}
           </p>
         )}
-        {message.audience === "agents" && <p className={styles.broadcast}>全エージェント宛て</p>}
+        {message.audience === "agents" && (
+          <p className={styles.broadcast}>
+            <IconSpeakerphone size={16} />
+            全エージェント宛て
+          </p>
+        )}
         <Markdown id={message.id} body={message.body} highlights={highlights} />
       </div>
     </li>
@@ -53,6 +59,7 @@ export const RecordMessage = memo(({ message }: { message: MessageView }) => {
   const time = sentAt(message.id);
   return (
     <li className={styles.record}>
+      <IconInfoCircle size={18} />
       <span>{message.body}</span>
       <time dateTime={time.toISOString()} className={styles.time}>
         {formatClock(time)}

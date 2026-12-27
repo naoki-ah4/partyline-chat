@@ -1,0 +1,48 @@
+.field {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+
+.field label {
+  display: grid;
+  gap: 4px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field :is(input, textarea) {
+  width: 100%;
+  min-height: var(--control);
+  padding: 6px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.field :is(input, textarea):focus-visible {
+  border-color: var(--primary-text);
+  outline-width: 1px;
+  outline-offset: 0;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.hint,
+.error {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.hint {
+  color: var(--sub);
+}
+
+.error {
+  color: var(--danger);
+}

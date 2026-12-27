@@ -1,22 +1,44 @@
+/* 色はすべてここで決める。部品は、値ではなく役割の名前で使う。 */
 :root {
   color-scheme: light dark;
 
-  --background: light-dark(#fbfcfc, #15191a);
-  --side: light-dark(#eef2f1, #101314);
-  --raised: light-dark(#ffffff, #1e2425);
-  --ink: light-dark(#17201f, #e6ebea);
-  --sub: light-dark(#586462, #9aa7a5);
-  --rule: light-dark(#d9e0de, #2d3536);
-  /* みんなが繋がっている線。操作できるものと、現在地にも使う。 */
-  --wire: light-dark(#0f7564, #4cc3ab);
-  --on-wire: light-dark(#ffffff, #0b1a17);
-  --wire-soft: light-dark(#dcefeb, #17332e);
-  /* 停止と、取り消せない操作にだけ使う。 */
-  --stop: light-dark(#b3321b, #ff8d73);
-  --on-stop: light-dark(#ffffff, #2a0d06);
-  --stop-soft: light-dark(#fbe6e1, #3b1d16);
-  --code: light-dark(#f0f3f2, #1e2526);
+  --background: light-dark(#ffffff, #17171a);
+  --side: light-dark(#f4f4f5, #1f1f23);
+  /* メニューやダイアログなど、画面の上に浮かぶもの。 */
+  --raised: light-dark(#ffffff, #26262b);
+  --hover: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.07));
+  --selected: light-dark(#e2e2e6, #3a3a41);
+  --code: light-dark(#f0f0f2, #26262b);
+  --ink: light-dark(#1b1b1e, #ececee);
+  --sub: light-dark(#5c5c64, #a6a6af);
+  --rule: light-dark(#dfdfe3, #34343a);
+  --field-border: light-dark(#8b8b94, #74747e);
+
+  /* 主役の色。塗りと、背景に直接置く文字とでは、読める濃さが違うので分ける。 */
+  --primary: light-dark(#00706b, #35cfc3);
+  --on-primary: light-dark(#ffffff, #17171a);
+  --primary-text: light-dark(#00706b, #4bd8cd);
+  --primary-tint: color-mix(in srgb, var(--primary) 14%, var(--background));
+
+  /* 停止中や切断中。主役の色を変えるときは、この2つと見分けが付くかも確かめる。 */
+  --warning: light-dark(#855600, #e5b040);
+  --warning-tint: color-mix(in srgb, var(--warning) 12%, var(--background));
+  /* 相手を外す操作、取り消せない操作、失敗。 */
+  --danger: light-dark(#b4232c, #ff7b7f);
+  --on-danger: light-dark(#ffffff, #17171a);
+
+  --shadow: 0 8px 28px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.5));
+  --backdrop: light-dark(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.6));
+
+  /* 押せるものの大きさ。指で触る画面では大きくする。 */
+  --control: 34px;
 
   --text: system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Noto Sans Mono", monospace;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
 }

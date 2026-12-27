@@ -1,24 +1,32 @@
+import { IconHash, IconUsers } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { api } from "../../chat/api";
 import { useChat, usePath } from "../../chat/context";
 import { explain } from "../../chat/errors";
-import type { Outcome } from "../../chat/types";
+import { Button } from "../Button";
 import { Composer } from "../Composer";
+import { Drawer } from "../Drawer";
+import { IconButton } from "../IconButton";
 import { MemberPanel } from "../MemberPanel";
 import { PageHeader } from "../PageHeader";
 import { Timeline } from "../Timeline";
+import { useNarrow } from "../useNarrow";
 import styles from "./index.module.css";
 
 export const RoomPage = ({ roomId }: { roomId: string }) => {
   usePath(`/rooms/${roomId}`);
   const { client, state, self, isAdmin } = useChat();
   const [showMembers, setShowMembers] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const room = state.rooms?.find(({ id }) => id === roomId);
   const joined = room?.joined ?? false;
+  /** メンバーを横に並べると、会話が狭くなりすぎる幅か。そのときは引き出しで出す。 */
+  const narrow = useNarrow(1000);
 
   useEffect(() => (joined ? client.openRoom(roomId) : undefined), [client, roomId, joined]);
+  // 並べて出していたものが、幅を縮めただけで会話を覆わないように。
+  useEffect(() => setShowMembers(false), [narrow]);
 
   if (!state.rooms) {
     return (
@@ -37,50 +45,58 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
     );
   }
 
-  const run = async (operation: Promise<Outcome>, done: string | null = null) => {
-    setBusy(true);
-    const result = await operation;
-    setBusy(false);
-    setNotice(result.ok ? done : explain(result.error));
-  };
-
   if (!joined) {
     const join = async () => {
+      setBusy(true);
       const result = await api.setMember(roomId, self!.id, true);
       await client.refresh();
-      return result;
+      setBusy(false);
+      setError(result.ok ? null : explain(result.error));
     };
     return (
       <>
-        <PageHeader title={room.name} />
+        <PageHeader title={room.name} icon={<IconHash size={20} />} />
         <div className={styles.message}>
           <p>このルームには参加していません。参加するとメッセージを表示できます。</p>
           {isAdmin && (
-            <button type="button" disabled={busy} onClick={() => run(join())}>
-              参加する
-            </button>
+            <Button variant="primary" disabled={busy} onClick={() => void join()}>
+              参加
+            </Button>
           )}
-          {notice && <p role="alert">{notice}</p>}
+          {error && (
+            <p role="alert" className={styles.error}>
+              {error}
+            </p>
+          )}
         </div>
       </>
     );
   }
 
   const members = (state.participants ?? []).filter(({ id }) => room.members.includes(id));
+  const panel = <MemberPanel room={room} members={members} inDrawer={narrow} />;
   return (
     <>
-      <PageHeader title={room.name} status={state.paused ? "全ルーム停止中" : room.paused ? "停止中" : undefined}>
-        <button type="button" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
-          メンバー {members.length}
-        </button>
+      <PageHeader title={room.name} icon={<IconHash size={20} />} paused={state.paused ? "全ルーム停止中" : room.paused && "停止中"}>
+        <IconButton label={`メンバー(${members.length}人)`} aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
+          <IconUsers size={20} />
+          {members.length}
+        </IconButton>
       </PageHeader>
       <div className={styles.body}>
         <div className={styles.conversation}>
-          <Timeline roomId={roomId} paused={room.paused || state.paused} />
+          <Timeline roomId={roomId} />
           {room.archived ? <p className={styles.message}>このルームはアーカイブされているため、投稿できません。</p> : <Composer roomId={roomId} members={members} />}
         </div>
-        {showMembers && <MemberPanel room={room} members={members} onClose={() => setShowMembers(false)} />}
+        {showMembers && !narrow && (
+          <aside aria-label="メンバー" className={styles.members}>
+            {panel}
+          </aside>
+        )}
       </div>
+      <Drawer open={showMembers && narrow} onClose={() => setShowMembers(false)} side="right" label="メンバー">
+        {panel}
+      </Drawer>
     </>
   );
 };

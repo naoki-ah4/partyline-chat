@@ -1,4 +1,6 @@
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useChat } from "../../chat/context";
+import { Button } from "../Button";
 import styles from "./index.module.css";
 
 /** 繋がっていないときだけ出す帯。 */
@@ -9,16 +11,13 @@ export const ConnectionNotice = () => {
 
   return (
     <div role="status" className={styles.notice}>
-      {state.status === "offline" && !signedOut && "接続が切れました。再接続しています…"}
-      {state.status === "disabled" && "このアカウントは無効になっています。管理者にお問い合わせください。"}
-      {signedOut && (
-        <>
-          ログインの有効期限が切れました。
-          <button type="button" onClick={() => location.reload()}>
-            再ログイン
-          </button>
-        </>
-      )}
+      <IconAlertTriangle size={18} />
+      <p className={styles.text}>
+        {state.status === "offline" && !signedOut && "接続が切れました。再接続しています…"}
+        {state.status === "disabled" && "このアカウントは無効になっています。管理者にお問い合わせください。"}
+        {signedOut && "ログインの有効期限が切れました。"}
+      </p>
+      {signedOut && <Button onClick={() => location.reload()}>再ログイン</Button>}
     </div>
   );
 };

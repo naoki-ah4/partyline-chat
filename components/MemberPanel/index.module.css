@@ -1,16 +1,14 @@
 .panel {
-  flex: none;
-  width: 300px;
-  padding: 12px 16px;
+  height: 100%;
+  padding: 0 12px 20px 18px;
   overflow-y: auto;
-  border-left: 1px solid var(--rule);
-  background: var(--background);
 }
 
 .head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  height: 56px;
 }
 
 .list {
@@ -19,49 +17,13 @@
   list-style: none;
 }
 
-.member {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.who {
-  flex: 1;
-  min-width: 0;
-}
-
-.name {
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.handle {
-  font: 13px/1.5 var(--mono);
+.heading {
+  padding: 20px 0 4px;
+  font-size: 13px;
   color: var(--sub);
 }
 
-.description {
-  margin-top: 4px;
-  font-size: 13px;
-  white-space: pre-wrap;
-}
-
-.heading {
-  padding-top: 20px;
-}
-
 .error {
-  padding-top: 8px;
-  color: var(--stop);
-}
-
-@media (max-width: 1000px) {
-  .panel {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 1;
-    width: min(320px, 100%);
-  }
+  font-size: 13px;
+  color: var(--danger);
 }

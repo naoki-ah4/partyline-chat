@@ -1,31 +1,26 @@
 .message {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 0 14px;
-  padding: 10px 20px 2px;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 8px 20px 4px;
 }
 
 .continued {
   padding-top: 2px;
 }
 
-.forMe {
-  background: linear-gradient(to right, transparent 58px, var(--wire-soft) 58px);
+.message:hover {
+  background: var(--hover);
 }
 
-.gutter {
-  position: relative;
-}
-
-/* 線の上に載せる。線が透けないように、背景色で縁取る。 */
-.gutter > :first-child:not(.time) {
-  box-shadow: 0 0 0 4px var(--background);
+.forMe,
+.forMe:hover {
+  background: var(--primary-tint);
 }
 
 .gutter .time {
-  position: absolute;
-  inset: 2px 0 auto;
-  background: var(--background);
+  display: block;
+  padding-top: 3px;
   font-size: 11px;
   text-align: center;
   opacity: 0;
@@ -47,82 +42,61 @@
 }
 
 .name {
-  font-weight: 650;
+  font-weight: 700;
 }
 
-.handle {
-  font: 13px/1.4 var(--mono);
-  color: var(--sub);
-}
-
+.handle,
 .time {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--sub);
-}
-
-.broadcast {
-  width: fit-content;
-  margin: 2px 0;
-  padding: 0 8px;
-  border-radius: 4px;
-  background: var(--wire);
-  color: var(--on-wire);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.mention {
-  color: var(--wire);
-  font-weight: 600;
-}
-
-.mentionMe {
-  padding: 0 3px;
-  border-radius: 4px;
-  background: var(--wire);
-  color: var(--on-wire);
-  font-weight: 600;
-}
-
-.record {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  padding: 6px 20px 2px 66px;
   font-size: 13px;
   color: var(--sub);
 }
 
-.record::before {
-  position: absolute;
-  top: 12px;
-  left: 31px;
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--sub);
-  border-radius: 50%;
-  background: var(--background);
-  content: "";
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.broadcast {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.mention {
+  color: var(--primary-text);
+  font-weight: 500;
+}
+
+.mentionMe {
+  color: var(--primary-text);
+  font-weight: 700;
+}
+
+.record {
+  display: flex;
+  align-items: flex-start;
+  gap: 0 8px;
+  padding: 6px 20px 6px 28px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.record > svg {
+  margin: 2px 12px 0 0;
+}
+
+.record .time {
+  flex: none;
 }
 
 @media (max-width: 760px) {
   .message {
-    gap: 0 10px;
-    padding-inline: 12px;
-  }
-
-  .forMe {
-    background: linear-gradient(to right, transparent 49px, var(--wire-soft) 49px);
+    padding-inline: 16px;
   }
 
   .record {
-    padding-inline: 54px 12px;
-  }
-
-  .record::before {
-    left: 23px;
+    padding-inline: 24px 16px;
   }
 }

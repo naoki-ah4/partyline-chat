@@ -1,12 +1,18 @@
 .header {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 8px 12px;
-  padding: 10px 20px;
+  gap: 8px;
+  height: 56px;
+  padding: 0 12px 0 20px;
   border-bottom: 1px solid var(--rule);
 }
 
-.menu {
+.header > svg {
+  color: var(--sub);
+}
+
+.header .menu {
   display: none;
 }
 
@@ -15,27 +21,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 17px;
 }
 
 .status {
-  flex: 1;
-  font-size: 13px;
-  color: var(--stop);
-  white-space: nowrap;
-}
-
-.actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--warning);
+  white-space: nowrap;
 }
 
 @media (max-width: 760px) {
   .header {
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 0 8px;
   }
 
-  .menu {
-    display: block;
+  .header .menu {
+    display: inline-flex;
   }
 }

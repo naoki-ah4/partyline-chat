@@ -1,22 +1,29 @@
-import { Link, navigate } from "crossbuck/client";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { api } from "../../chat/api";
+import { IconHash, IconPlayerPause, IconPlus, IconUsers, IconX } from "@tabler/icons-react";
+import { Link } from "crossbuck/client";
 import { useChat } from "../../chat/context";
-import { explain } from "../../chat/errors";
-import { isComposing } from "../../chat/ime";
 import type { Room } from "../../chat/types";
+import { DrawerClose } from "../Drawer";
+import { IconButton } from "../IconButton";
+import { useCreateRoom } from "./create-room";
 import styles from "./index.module.css";
 
-export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
+/** ルームの一覧。引き出しの中に出すときは、`onClose` を渡す。 */
+export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
   const { state, self, isAdmin, path } = useChat();
-  const [creating, setCreating] = useState(false);
+  const createRoom = useCreateRoom(onClose);
   const rooms = (state.rooms ?? []).filter((room) => !room.archived);
 
   const roomLink = (room: Room) => (
     <li key={room.id}>
-      <Link href={`/rooms/${room.id}`} onClick={onNavigate} aria-current={path === `/rooms/${room.id}` ? "page" : undefined} className={styles.link}>
+      <Link href={`/rooms/${room.id}`} onClick={onClose} aria-current={path === `/rooms/${room.id}` ? "page" : undefined} className={styles.link}>
+        <IconHash size={18} />
         <span className={styles.name}>{room.name}</span>
-        {room.paused && <span className={styles.paused}>停止中</span>}
+        {room.paused && (
+          <span className={styles.paused}>
+            <IconPlayerPause size={14} />
+            停止中
+          </span>
+        )}
         {state.unread[room.id] && (
           <span className={styles.unread}>
             {state.unread[room.id]}
@@ -31,85 +38,51 @@ export const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
   const others = rooms.filter((room) => !room.joined);
   return (
     <nav aria-label="ルーム" className={styles.sidebar}>
-      <p className={styles.brand}>partyline</p>
+      <div className={styles.brand}>
+        <span className={styles.name}>partyline</span>
+        {onClose && (
+          <DrawerClose
+            render={
+              <IconButton label="閉じる">
+                <IconX size={20} />
+              </IconButton>
+            }
+          />
+        )}
+      </div>
       <div className={styles.scroll}>
+        <div className={styles.heading}>
+          <h2>ルーム</h2>
+          {isAdmin && (
+            <IconButton label="ルームを作成" onClick={createRoom.open}>
+              <IconPlus size={18} />
+            </IconButton>
+          )}
+        </div>
         <ul className={styles.list}>{joined.map(roomLink)}</ul>
         {others.length > 0 && (
           <>
-            <h2 className={styles.heading}>未参加のルーム</h2>
+            <div className={styles.heading}>
+              <h2>未参加のルーム</h2>
+            </div>
             <ul className={styles.list}>{others.map(roomLink)}</ul>
           </>
         )}
-        {isAdmin &&
-          (creating ? (
-            <CreateRoomForm
-              onClose={() => setCreating(false)}
-              onCreated={(roomId) => {
-                setCreating(false);
-                onNavigate();
-                void navigate(`/rooms/${roomId}`);
-              }}
-            />
-          ) : (
-            <button type="button" className={styles.create} onClick={() => setCreating(true)}>
-              ルームを作成
-            </button>
-          ))}
       </div>
       <div className={styles.footer}>
-        <Link href="/participants" onClick={onNavigate} aria-current={path === "/participants" ? "page" : undefined} className={styles.link}>
+        {state.paused && (
+          <p className={styles.stopped}>
+            <IconPlayerPause size={16} />
+            全ルーム停止中
+          </p>
+        )}
+        <Link href="/participants" onClick={onClose} aria-current={path === "/participants" ? "page" : undefined} className={styles.link}>
+          <IconUsers size={18} />
           <span className={styles.name}>参加者</span>
           {self && <span className={styles.self}>@{self.handle}</span>}
         </Link>
-        {state.paused && <p className={styles.stopped}>全ルーム停止中</p>}
       </div>
+      {createRoom.dialog}
     </nav>
-  );
-};
-
-const CreateRoomForm = ({ onClose, onCreated }: { onClose: () => void; onCreated: (roomId: string) => void }) => {
-  const { client } = useChat();
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    const result = await api.createRoom(name);
-    setBusy(false);
-    if (!result.ok) {
-      setError(explain(result.error, { conflict: "同じ名前のルームがすでにあります。", invalid: "ルーム名は1〜64文字で入力してください。" }));
-      return;
-    }
-    await client.refresh();
-    onCreated(result.room.id);
-  };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    // レイアウトも Escape で一覧を閉じるので、ここで処理したことを伝える。
-    event.preventDefault();
-    // 変換の取り消しでは閉じない。
-    if (!isComposing(event)) onClose();
-  };
-
-  return (
-    <form onSubmit={submit} className={styles.form} onKeyDown={onKeyDown}>
-      <input aria-label="ルーム名" placeholder="ルーム名" autoFocus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-      <div className={styles.formButtons}>
-        <button type="submit" disabled={busy}>
-          作成
-        </button>
-        <button type="button" onClick={onClose}>
-          キャンセル
-        </button>
-      </div>
-    </form>
   );
 };

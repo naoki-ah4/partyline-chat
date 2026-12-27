@@ -1,3 +1,4 @@
+import { IconArrowDown } from "@tabler/icons-react";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
@@ -5,6 +6,7 @@ import { emptyTimeline } from "../../chat/state";
 import { formatDate, isSameDay, sentAt } from "../../chat/time";
 import type { MessageView } from "../../chat/types";
 import { SYSTEM_ID } from "../../db/ids";
+import { Button } from "../Button";
 import { Message, RecordMessage } from "../Message";
 import styles from "./index.module.css";
 
@@ -18,8 +20,8 @@ const isContinued = (previous: MessageView | undefined, message: MessageView) =>
   previous.audience === message.audience &&
   sentAt(message.id).getTime() - sentAt(previous.id).getTime() < CONTINUED_WITHIN_MS;
 
-/** ルームの会話。左の線にみんなが繋がっていて、停止中は線が途切れる。 */
-export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }) => {
+/** ルームの会話。 */
+export const Timeline = ({ roomId }: { roomId: string }) => {
   const { client, state } = useChat();
   const { messages, loaded, hasOlder, error } = state.timelines[roomId] ?? emptyTimeline;
   const scroller = useRef<HTMLDivElement>(null);
@@ -71,22 +73,18 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
     <div className={styles.frame}>
       <div ref={scroller} className={styles.scroller} onScroll={onScroll} tabIndex={0} role="log" aria-label="メッセージ一覧">
         {error && (
-          <p role="alert" className={styles.note}>
-            メッセージを読み込めませんでした。{explain(error)}
-            <button type="button" onClick={() => client.retryHistory(roomId)}>
-              再試行
-            </button>
-          </p>
+          <div role="alert" className={styles.note}>
+            <p>メッセージを読み込めませんでした。{explain(error)}</p>
+            <Button onClick={() => client.retryHistory(roomId)}>再試行</Button>
+          </div>
         )}
         {!loaded && !error && messages.length === 0 && <p className={styles.note}>読み込み中…</p>}
         {loaded && messages.length === 0 && <p className={styles.note}>まだメッセージはありません。</p>}
         {messages.length > 0 && (
-          <ol className={paused ? `${styles.wire} ${styles.cut}` : styles.wire}>
+          <ol className={styles.list}>
             {hasOlder && (
               <li className={styles.older}>
-                <button type="button" onClick={() => client.loadOlder(roomId)}>
-                  以前のメッセージを表示
-                </button>
+                <Button onClick={() => client.loadOlder(roomId)}>以前のメッセージを表示</Button>
               </li>
             )}
             {messages.map((message, index) => {
@@ -113,9 +111,10 @@ export const Timeline = ({ roomId, paused }: { roomId: string; paused: boolean }
         )}
       </div>
       {hasNew && (
-        <button type="button" className={styles.jump} onClick={toBottom}>
-          新着メッセージへ
-        </button>
+        <Button variant="primary" className={styles.jump} onClick={toBottom}>
+          <IconArrowDown size={16} />
+          新着メッセージ
+        </Button>
       )}
     </div>
   );

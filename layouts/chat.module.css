@@ -1,14 +1,14 @@
 .app {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   height: 100dvh;
+  /* 中の z-index が、メニューやダイアログより前に出ないようにする。 */
+  isolation: isolate;
 }
 
 .side {
   min-height: 0;
-  outline: none;
   background: var(--side);
-  border-right: 1px solid var(--rule);
 }
 
 .main {
@@ -18,48 +18,12 @@
   min-height: 0;
 }
 
-.backdrop {
-  display: none;
-}
-
 @media (max-width: 760px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .side {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 2;
-    width: min(280px, 84vw);
-    visibility: hidden;
-    transform: translateX(-100%);
-    transition:
-      transform 0.16s ease-out,
-      visibility 0.16s;
-  }
-
-  .sideOpen {
-    visibility: visible;
-    transform: none;
-    /* 開くときは、すぐに表示へ切り替える。遅れると、フォーカスを移せない。 */
-    transition: transform 0.16s ease-out;
-  }
-
-  .backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 1;
-    border: 0;
-    border-radius: 0;
-    background: rgb(0 0 0 / 0.4);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .side,
-  .sideOpen {
-    transition: none;
+    display: none;
   }
 }

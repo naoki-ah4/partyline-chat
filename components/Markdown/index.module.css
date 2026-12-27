@@ -39,7 +39,7 @@
 .markdown pre {
   overflow-x: auto;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--code);
   overflow-wrap: normal;
 }

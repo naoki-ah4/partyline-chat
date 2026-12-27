@@ -1,5 +1,4 @@
 .body {
-  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -12,9 +11,19 @@
   min-width: 0;
 }
 
+.members {
+  flex: none;
+  width: 300px;
+  background: var(--side);
+}
+
 .message {
   display: grid;
   justify-items: start;
   gap: 12px;
   padding: 20px;
+}
+
+.error {
+  color: var(--danger);
 }
