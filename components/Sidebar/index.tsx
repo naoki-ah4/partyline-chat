@@ -2,6 +2,7 @@ import { IconHash, IconPlayerPause, IconPlus, IconUsers, IconX } from "@tabler/i
 import { Link } from "crossbuck/client";
 import { useState } from "react";
 import { useChat } from "../../chat/context";
+import { unreadCount } from "../../chat/state";
 import type { Room } from "../../chat/types";
 import { Avatar } from "../Avatar";
 import { DrawerClose } from "../Drawer";
@@ -39,25 +40,28 @@ export const Sidebar = ({ onClose }: { onClose?: () => void }) => {
     );
   };
 
-  const roomLink = (room: Room) => (
-    <li key={room.id}>
-      <Link href={`/rooms/${room.id}`} onClick={onClose} aria-current={path === `/rooms/${room.id}` ? "page" : undefined} className={styles.link}>
-        {label(room)}
-        {room.paused && (
-          <span className={styles.paused}>
-            <IconPlayerPause size={14} />
-            <span>停止中</span>
-          </span>
-        )}
-        {state.unread[room.id] && (
-          <span className={styles.unread}>
-            {state.unread[room.id]}
-            <span className={styles.hidden}>件の未読</span>
-          </span>
-        )}
-      </Link>
-    </li>
-  );
+  const roomLink = (room: Room) => {
+    const unread = unreadCount(state, room.id);
+    return (
+      <li key={room.id}>
+        <Link href={`/rooms/${room.id}`} onClick={onClose} aria-current={path === `/rooms/${room.id}` ? "page" : undefined} className={styles.link}>
+          {label(room)}
+          {room.paused && (
+            <span className={styles.paused}>
+              <IconPlayerPause size={14} />
+              <span>停止中</span>
+            </span>
+          )}
+          {unread > 0 && (
+            <span className={styles.unread}>
+              {unread > 99 ? "99+" : unread}
+              <span className={styles.hidden}>件の未読</span>
+            </span>
+          )}
+        </Link>
+      </li>
+    );
+  };
 
   const joined = rooms.filter((room) => room.kind === "room" && room.joined);
   const dms = rooms.filter((room) => room.kind === "dm");

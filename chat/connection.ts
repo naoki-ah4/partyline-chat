@@ -1,5 +1,5 @@
 import type { ServerFrame } from "../connection";
-import type { Me, MessageView, Outcome } from "./types";
+import type { Me, MessageView, Outcome, Reading } from "./types";
 
 /** signed_out は Access のログイン切れ、disabled は参加者の無効化。どちらも、繋ぎ直しても戻らない。 */
 export type Status = "connecting" | "online" | "offline" | "signed_out" | "disabled";
@@ -25,13 +25,15 @@ type Options = {
   onStatus: (status: Status) => void;
   onHello: (me: Me) => void;
   onMessage: (message: MessageView) => void;
+  /** 自分の既読の状態が変わったとき。 */
+  onRead?: (roomId: string, reading: Reading) => void;
 };
 
 /**
  * サーバーとの WebSocket を保つ。切れたら、最後に受け取った位置から繋ぎ直す。
  * `online` になるのは、追いつきがすべて終わってから。
  */
-export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, onStatus, onHello, onMessage }: Options) => {
+export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, onStatus, onHello, onMessage, onRead }: Options) => {
   let socket: WebSocket | null = null;
   let running = false;
   let caughtUp = false;
@@ -120,6 +122,9 @@ export const createConnection = ({ open, diagnose, cursor = null, onCaughtUp, on
         failures = 0;
         pingTimer = setInterval(ping, PING_INTERVAL_MS);
         onStatus("online");
+        return;
+      case "read":
+        onRead?.(frame.roomId, frame.reading);
         return;
       case "result": {
         const id = frame.id as number;

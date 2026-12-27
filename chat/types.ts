@@ -9,6 +9,7 @@ import type { listRooms } from "../rooms/rooms";
 type ResultOf<Method extends (...args: any[]) => unknown> = Extract<ReturnType<Method>, { ok: true }>;
 
 export type { MessageView } from "../messages/messages";
+export type { Reading } from "../messages/reading";
 export type Rooms = ResultOf<typeof listRooms>;
 export type Room = Rooms["rooms"][number];
 export type ParticipantView = ResultOf<typeof listParticipants>["participants"][number];

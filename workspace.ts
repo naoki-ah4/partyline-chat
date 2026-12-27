@@ -13,6 +13,7 @@ import * as schema from "./db/schema";
 import { ensureSystemParticipant } from "./db/system";
 import { missedBy, recipientsOf } from "./messages/delivery";
 import { history, post, toViews, type HistoryInput, type PostInput } from "./messages/messages";
+import { markRead, type MarkReadInput } from "./messages/reading";
 import {
   createParticipant,
   listParticipants,
@@ -107,6 +108,8 @@ export class Workspace extends DurableObject<Env> {
         return this.post(credential, frame);
       case "history":
         return this.history(credential, frame);
+      case "read":
+        return this.markRead(credential, frame);
       case "pause":
         return this.pause(credential, frame);
       case "resume":
@@ -129,6 +132,16 @@ export class Workspace extends DurableObject<Env> {
 
   history(credential: Credential, input: InferOutput<typeof HistoryInput>) {
     return this.as(credential, (reader) => history(this.db, reader, input));
+  }
+
+  /** 既読位置を進め、同じ参加者のすべての接続に知らせる。 */
+  markRead(credential: Credential, input: InferOutput<typeof MarkReadInput>) {
+    return this.as(credential, (reader) => {
+      const result = markRead(this.db, reader, input);
+      if (!result.ok) return result;
+      for (const ws of this.ctx.getWebSockets(reader.id)) this.send(ws, { type: "read", roomId: input.roomId, reading: result.reading });
+      return ok({});
+    });
   }
 
   listRooms(credential: Credential) {

@@ -51,7 +51,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
     return (
       <>
         <PageHeader title={peer?.displayName ?? ""} icon={peer && <Avatar handle={peer.handle} participant={peer} small />} paused={state.paused && "全ルーム停止中"} />
-        <Timeline roomId={roomId} />
+        <Timeline key={roomId} roomId={roomId} />
         {peer?.disabled ? <p className={styles.message}>相手が無効になっているため、送信できません。</p> : <Composer roomId={roomId} members={peer ? [peer] : []} dm />}
       </>
     );
@@ -97,7 +97,7 @@ export const RoomPage = ({ roomId }: { roomId: string }) => {
       </PageHeader>
       <div className={styles.body}>
         <div className={styles.conversation}>
-          <Timeline roomId={roomId} />
+          <Timeline key={roomId} roomId={roomId} />
           {room.archived ? <p className={styles.message}>このルームはアーカイブされているため、投稿できません。</p> : <Composer roomId={roomId} members={members} dm={false} />}
         </div>
         {showMembers && !narrow && (

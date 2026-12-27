@@ -1,10 +1,12 @@
 import { SYSTEM_ID } from "../db/ids";
 import { api, diagnose } from "./api";
 import { createConnection } from "./connection";
-import { changeComposer, emptyTimeline, failHistory, initialState, markSeen, receiveHistory, receiveMessage, receiveRooms, type ChatState, type ComposerState } from "./state";
+import { changeComposer, emptyTimeline, failHistory, initialState, markRead, receiveHistory, receiveMessage, receiveReading, receiveRooms, startViewing, type ChatState, type ComposerState } from "./state";
 import type { HistoryResult, PostResult } from "./types";
 
 const HISTORY_LIMIT = 50;
+/** 既読位置をサーバーに送る間隔。次々に届いても、書き込みが増えすぎないように。 */
+const READ_INTERVAL_MS = 3_000;
 const REFRESH_RETRY_MIN_MS = 1_000;
 const REFRESH_RETRY_MAX_MS = 30_000;
 
@@ -14,6 +16,11 @@ export const createChatClient = () => {
   const listeners = new Set<() => void>();
   /** いま開いているルーム。 */
   let current: string | null = null;
+  /** いま開いているルームを、見始めたか。一覧と履歴の両方が揃うまでは、どこから未読かが分からない。 */
+  let viewing = false;
+  /** 既読位置を、まだサーバーに送っていないルーム。 */
+  const unsent = new Set<string>();
+  let readTimer: ReturnType<typeof setTimeout> | undefined;
   const loading = new Set<string>();
   let refreshing: Promise<void> | null = null;
   let refreshAgain = false;
@@ -26,6 +33,34 @@ export const createChatClient = () => {
     for (const listener of listeners) listener();
   };
 
+  /** 見ているルームの、届いている分を既読にする。 */
+  const read = () => {
+    if (!current || document.visibilityState !== "visible") return;
+    if (!state.timelines[current]?.loaded || !state.readings[current]) return;
+    const before = state.readings[current];
+    update(viewing ? markRead(state, current) : startViewing(state, current));
+    viewing = true;
+    if (state.readings[current] === before) return;
+    unsent.add(current);
+    if (!readTimer) sendReads();
+  };
+
+  const sendReads = () => {
+    clearTimeout(readTimer);
+    readTimer = undefined;
+    if (unsent.size === 0) return;
+    for (const roomId of [...unsent]) {
+      unsent.delete(roomId);
+      const messageId = state.readings[roomId]?.readUpTo;
+      if (!messageId) continue;
+      void connection.request({ type: "read", roomId, messageId }).then((result) => {
+        // 切れていたら、繋ぎ直したときに送る。
+        if (!result.ok && (result.error === "not_connected" || result.error === "disconnected")) unsent.add(roomId);
+      });
+    }
+    readTimer = setTimeout(sendReads, READ_INTERVAL_MS);
+  };
+
   const connection = createConnection({
     open: (after) => new WebSocket(`/human/ws${after ? `?after=${after}` : ""}`),
     diagnose,
@@ -34,15 +69,18 @@ export const createChatClient = () => {
       if (status !== "online") return;
       void refresh();
       if (current) void loadLatest(current);
+      sendReads();
     },
     onHello: (me) => update({ ...state, me }),
     onMessage(message) {
-      update(receiveMessage(state, message, message.roomId === current && document.visibilityState === "visible"));
+      update(receiveMessage(state, message));
+      if (message.roomId === current) read();
       // 停止や再開は `system` の記録として届く。参加していないはずのルームや知らない参加者は、一覧を取ったあとに変わったもの。
       const known =
         state.rooms?.some((room) => room.id === message.roomId && room.joined) && state.participants?.some(({ id }) => id === message.author.id);
       if (message.author.id === SYSTEM_ID || !known) void refresh();
     },
+    onRead: (roomId, reading) => update(receiveReading(state, roomId, reading)),
   });
 
   /** ルームと参加者の一覧を取り直す。取得中に呼ばれたら、終わってからもう一度取る。 */
@@ -61,6 +99,7 @@ export const createChatClient = () => {
         if (participants.ok) next = { ...next, participants: participants.participants };
         const errors = [rooms, participants].flatMap((result) => (result.ok ? [] : [result.error]));
         update({ ...next, signedOut: errors.includes("unauthenticated") });
+        read();
         refreshFailures = errors.length > 0 ? refreshFailures + 1 : 0;
       } while (refreshAgain);
       refreshing = null;
@@ -82,7 +121,10 @@ export const createChatClient = () => {
     loading.delete(roomId);
     // 待っている間に、参加し直して手元の分が捨てられていれば、続きにはならない。最新から取り直す。
     if (before && base?.loaded && !state.timelines[roomId]?.loaded) return loadHistory(roomId);
-    if (result.ok) update(receiveHistory(state, roomId, result.messages, HISTORY_LIMIT));
+    if (result.ok) {
+      update(receiveHistory(state, roomId, result.messages, HISTORY_LIMIT));
+      read();
+    }
     // 切れただけなら、繋ぎ直したときに取り直す。
     else if (result.error !== "disconnected" && result.error !== "not_connected") update(failHistory(state, roomId, result.error));
   };
@@ -92,8 +134,13 @@ export const createChatClient = () => {
   };
 
   const onVisible = () => {
-    if (document.visibilityState !== "visible") return;
-    if (current) update(markSeen(state, current));
+    if (document.visibilityState !== "visible") {
+      // 離れている間に届いた分には、戻ったときに線を引き直す。
+      viewing = false;
+      sendReads();
+      return;
+    }
+    read();
     connection.wake();
     if (state.status === "online") void refresh();
   };
@@ -112,6 +159,8 @@ export const createChatClient = () => {
       return () => {
         connection.stop();
         clearTimeout(refreshTimer);
+        clearTimeout(readTimer);
+        readTimer = undefined;
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("online", connection.wake);
       };
@@ -120,7 +169,9 @@ export const createChatClient = () => {
     /** ルームを開く。戻り値を呼ぶと閉じる。 */
     openRoom(roomId: string) {
       current = roomId;
-      update(markSeen(state, roomId));
+      viewing = false;
+      update({ ...state, divider: null });
+      read();
       if (state.status === "online") void loadLatest(roomId);
       return () => {
         if (current === roomId) current = null;

@@ -1,6 +1,6 @@
 import { SYSTEM_ID } from "../db/ids";
 import type { Status } from "./connection";
-import type { Me, MessageView, ParticipantView, Reason, Room } from "./types";
+import type { Me, MessageView, ParticipantView, Reading, Reason, Room } from "./types";
 
 /**
  * 1つのルームについて、手元にあるメッセージ。
@@ -31,8 +31,10 @@ export type ChatState = {
   composers: Record<string, ComposerState>;
   /** ログインが切れているか。WebSocket は、ログインが切れても繋がったままのことがある。 */
   signedOut: boolean;
-  /** この画面を開いてから届いて、まだ見ていない件数。 */
-  unread: Record<string, number>;
+  /** 参加しているルームの、既読の状態。件数は `unreadCount` で求める。 */
+  readings: Record<string, Reading>;
+  /** 「ここから未読」の線。このルームの、`after` より後が未読だった。読んだあとも、見ている間は残す。 */
+  divider: { roomId: string; after: string } | null;
 };
 
 export const initialState: ChatState = {
@@ -44,7 +46,8 @@ export const initialState: ChatState = {
   timelines: {},
   composers: {},
   signedOut: false,
-  unread: {},
+  readings: {},
+  divider: null,
 };
 
 export const emptyTimeline: Timeline = { messages: [], loaded: false, hasOlder: false, error: null };
@@ -72,13 +75,10 @@ const withTimeline = (state: ChatState, roomId: string, change: (timeline: Timel
   timelines: { ...state.timelines, [roomId]: change(state.timelines[roomId] ?? emptyTimeline) },
 });
 
-/** 届いたメッセージを足す。`seen` は、いま見ているルームに届いたか。 */
-export const receiveMessage = (state: ChatState, message: MessageView, seen: boolean): ChatState => {
+/** 届いたメッセージを足す。 */
+export const receiveMessage = (state: ChatState, message: MessageView): ChatState => {
   if (state.timelines[message.roomId]?.messages.some(({ id }) => id === message.id)) return state;
-
-  const next = withTimeline(state, message.roomId, (timeline) => ({ ...timeline, messages: mergeMessages(timeline.messages, [message]) }));
-  if (seen || message.author.id === SYSTEM_ID || message.author.id === state.me?.id) return next;
-  return { ...next, unread: { ...next.unread, [message.roomId]: (next.unread[message.roomId] ?? 0) + 1 } };
+  return withTimeline(state, message.roomId, (timeline) => ({ ...timeline, messages: mergeMessages(timeline.messages, [message]) }));
 };
 
 /** 取得した履歴を足す。`limit` は要求した件数で、それより少なければ、もう古いものはない。 */
@@ -92,10 +92,41 @@ export const receiveHistory = (state: ChatState, roomId: string, messages: Messa
 
 export const failHistory = (state: ChatState, roomId: string, error: Reason) => withTimeline(state, roomId, (timeline) => ({ ...timeline, error }));
 
-export const markSeen = (state: ChatState, roomId: string): ChatState => {
-  if (!state.unread[roomId]) return state;
-  const { [roomId]: _seen, ...unread } = state.unread;
-  return { ...state, unread };
+const later = (a: string | null, b: string | null) => ((a ?? "") > (b ?? "") ? a : b);
+
+/** `after` より後の、未読に数えるメッセージ。自分の発言と、停止などの記録は数えない。 */
+export const unreadAfter = (state: ChatState, roomId: string, after: string | null) =>
+  (state.timelines[roomId]?.messages ?? []).filter(({ id, author }) => id > (after ?? "") && author.id !== SYSTEM_ID && author.id !== state.me?.id);
+
+/** 未読の件数。サーバーが数えた分に、その後に届いた分を足す。 */
+export const unreadCount = (state: ChatState, roomId: string) => {
+  const reading = state.readings[roomId];
+  return reading ? reading.unread + unreadAfter(state, roomId, later(reading.asOf, reading.readUpTo)).length : 0;
+};
+
+/** 既読の状態は、一覧と WebSocket の両方から、順不同で届く。進んでいる方を採る。 */
+const newer = (current: Reading | undefined, incoming: Reading) => {
+  if (!current || (incoming.readUpTo ?? "") > (current.readUpTo ?? "")) return incoming;
+  return incoming.readUpTo === current.readUpTo && (incoming.asOf ?? "") > (current.asOf ?? "") ? incoming : current;
+};
+
+export const receiveReading = (state: ChatState, roomId: string, reading: Reading): ChatState => ({
+  ...state,
+  readings: { ...state.readings, [roomId]: newer(state.readings[roomId], reading) },
+});
+
+/** 手元にある分を、すべて読んだことにする。変わらなければ、同じ状態を返す。 */
+export const markRead = (state: ChatState, roomId: string): ChatState => {
+  const reading = state.readings[roomId];
+  const latest = state.timelines[roomId]?.messages.at(-1)?.id;
+  if (!reading || !latest || latest <= (reading.readUpTo ?? "")) return state;
+  return { ...state, readings: { ...state.readings, [roomId]: { readUpTo: latest, unread: 0, asOf: latest } } };
+};
+
+/** ルームを見始めたとき。未読があれば、その先頭に線を引いてから、読んだことにする。 */
+export const startViewing = (state: ChatState, roomId: string): ChatState => {
+  if (unreadCount(state, roomId) === 0) return markRead(state, roomId);
+  return markRead({ ...state, divider: { roomId, after: state.readings[roomId]!.readUpTo ?? "" } }, roomId);
 };
 
 /**
@@ -113,5 +144,8 @@ export const receiveRooms = (state: ChatState, { rooms, paused }: { rooms: Room[
       .map((room) => room.id),
   );
   const keep = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([roomId]) => continuing.has(roomId)));
-  return { ...state, rooms, paused, timelines: keep(state.timelines), unread: keep(state.unread) };
+  const readings = Object.fromEntries(
+    rooms.flatMap(({ id, reading }) => (reading ? [[id, newer(continuing.has(id) ? state.readings[id] : undefined, reading)]] : [])),
+  );
+  return { ...state, rooms, paused, timelines: keep(state.timelines), readings };
 };

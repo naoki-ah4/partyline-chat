@@ -82,8 +82,8 @@ test("ルームの一覧。admin にはすべて、それ以外には参加し�
     ok: true,
     paused: false,
     rooms: [
-      { id: general.room.id, kind: "room", name: "general", paused: false, archived: false, joined: true, joinedAfter: null, members: expect.arrayContaining([me.id, agent.id]) },
-      { id: secret.room.id, kind: "room", name: "secret", paused: false, archived: false, joined: false, joinedAfter: null, members: [] },
+      { id: general.room.id, kind: "room", name: "general", paused: false, archived: false, joined: true, joinedAfter: null, members: expect.arrayContaining([me.id, agent.id]), reading: { readUpTo: null, unread: 0, asOf: null } },
+      { id: secret.room.id, kind: "room", name: "secret", paused: false, archived: false, joined: false, joinedAfter: null, members: [], reading: null },
     ],
   });
   expect(await workspace.listRooms(agent.credential)).toMatchObject({ rooms: [{ name: "general", joined: true }] });

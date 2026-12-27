@@ -2,6 +2,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createChatClient } from "../chat/client";
 import { ChatContext } from "../chat/context";
+import { unreadCount } from "../chat/state";
 import { ConnectionNotice } from "../components/ConnectionNotice";
 import { Drawer } from "../components/Drawer";
 import { Sidebar } from "../components/Sidebar";
@@ -20,10 +21,10 @@ export const ChatLayout = ({ children }: { children: ReactNode }) => {
   // 広い画面では一覧がいつも出ている。幅が変わったら、開いていた分は閉じる。
   useEffect(() => setMenuOpen(false), [narrow]);
 
-  const unread = Object.values(state.unread).reduce((sum, count) => sum + count, 0);
+  const unread = Object.keys(state.readings).reduce((sum, roomId) => sum + unreadCount(state, roomId), 0);
   return (
     <ChatContext value={{ client, state, path, setPath, openMenu: () => setMenuOpen(true) }}>
-      <title>{unread > 0 ? `(${unread}) partyline` : "partyline"}</title>
+      <title>{unread > 0 ? `(${unread > 99 ? "99+" : unread}) partyline` : "partyline"}</title>
       <Tooltip.Provider>
         <div className={styles.app}>
           <div className={styles.side}>

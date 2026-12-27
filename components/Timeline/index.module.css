@@ -40,6 +40,23 @@
   content: "";
 }
 
+.unread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.unread::after {
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  content: "";
+}
+
 .older {
   padding: 8px 20px 4px;
   text-align: center;
@@ -63,7 +80,8 @@
 }
 
 @media (max-width: 760px) {
-  .date {
+  .date,
+  .unread {
     padding-inline: 16px;
   }
 }

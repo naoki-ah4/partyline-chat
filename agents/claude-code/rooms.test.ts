@@ -6,7 +6,7 @@ import { createRooms } from "./rooms";
 import type { State } from "./store";
 
 const person = (id: string, kind: "human" | "agent"): ParticipantView => ({ id, kind, role: "member", handle: id, disabled: false, displayName: id, description: null, avatarUrl: null });
-const room = (id: string): Room => ({ id, kind: "room", name: id, paused: false, archived: false, joined: true, joinedAfter: null, members: [] });
+const room = (id: string): Room => ({ id, kind: "room", name: id, paused: false, archived: false, joined: true, joinedAfter: null, members: [], reading: null });
 
 const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State } = {}) => {
   const log: MessageView[] = [];

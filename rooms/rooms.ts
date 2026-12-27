@@ -5,6 +5,7 @@ import { SYSTEM_ID, Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
 import { readPausedAt } from "../db/settings";
+import { readingOf } from "../messages/reading";
 import { fail, ok } from "../result";
 import { joinedRoomIds } from "./membership";
 
@@ -93,6 +94,7 @@ export const setMember = (db: Db, actor: Participant, { roomId, participantId, m
  * ルームの一覧。admin にはすべて、それ以外には参加しているルームだけを返す。dm は admin にも、自分のものだけを返す。
  * dm には名前の代わりに、相手の `peerId` を付ける。
  * 直下の `paused` は非常停止。各ルームの `paused` は、そのルームだけの停止を表す。
+ * `reading` は、自分の既読の状態。参加していなければ null。
  * `joinedAfter` は、自分が参加した(無効化を解かれた)時点で最新だったメッセージの ID。これが変わったら、その前の分は続けて届いていない。
  */
 export const listRooms = (db: Db, actor: Participant) => {
@@ -118,6 +120,7 @@ export const listRooms = (db: Db, actor: Participant) => {
         archived: room.archivedAt !== null,
         joined: own.has(room.id),
         joinedAfter: own.get(room.id)?.joinedAfterId ?? null,
+        reading: own.has(room.id) ? readingOf(db, own.get(room.id)!) : null,
         members,
       };
     }),
