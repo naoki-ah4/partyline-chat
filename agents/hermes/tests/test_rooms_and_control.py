@@ -153,7 +153,6 @@ class PeerOrderTests(unittest.IsolatedAsyncioTestCase):
     async def run_in_order(self, bodies, kinds_known=True):
         with tempfile.TemporaryDirectory() as d:
             a = make_adapter(Path(d) / 'state')
-            a.allowed.add('agent-2')
             if kinds_known:
                 await a._refresh_kinds()
             # The first request is held while the others are waiting, so any of them could overtake it.

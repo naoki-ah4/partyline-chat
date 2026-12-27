@@ -192,17 +192,6 @@ def setting(extra, key, env):
     return str(extra.get(key) or get_scoped_secret(env, '') or '').strip()
 
 
-def allowed_users(extra):
-    value = extra.get('allowed_users')
-    if value is None:
-        value = get_scoped_secret('PARTYLINE_ALLOWED_USERS', '') or ''
-    if isinstance(value, str):
-        value = value.split(',')
-    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
-        return set()
-    return {item.strip() for item in value if item.strip()}
-
-
 RETRACTION_NOTICE = ('The author retracted a request you already handled. Disregard it and do not '
                      'continue work that only it asked for; a corrected message may follow.')
 
@@ -212,6 +201,11 @@ class PartylineAdapter(BasePlatformAdapter):
     # Partyline cannot edit a posted message, so the gateway must never try to rewrite progress
     # output into the final reply (the platform's ``display_tier='low'`` already suppresses it).
     SUPPORTS_MESSAGE_EDITING = False
+
+    @property
+    def authorization_is_upstream(self):
+        """Partyline authenticates every participant and its rooms decide who can reach this agent."""
+        return True
 
     async def _dispatch_inline_reply(self, event, **kwargs):
         await super()._dispatch_inline_reply(event, **kwargs)
@@ -223,7 +217,6 @@ class PartylineAdapter(BasePlatformAdapter):
         self.url = setting(extra, 'url', 'PARTYLINE_URL').rstrip('/')
         self.token = setting(extra, 'token', 'PARTYLINE_TOKEN')
         self.allow_insecure_loopback = extra.get('allow_insecure_loopback') is True
-        self.allowed = allowed_users(extra)
         identity = hashlib.sha256((self.url + '\0' + self.token).encode()).hexdigest()[:24]
         self.legacy_path = get_hermes_home() / 'partyline' / (identity + '.json')
         self.store = CursorStore(self.legacy_path.with_suffix('.sqlite'))
@@ -253,8 +246,8 @@ class PartylineAdapter(BasePlatformAdapter):
         self.kinds = {}
 
     async def connect(self, *, is_reconnect=False):
-        if not self.url or not self.token or not self.allowed:
-            log.error('Partyline requires URL, token, and an explicit participant ID allowlist')
+        if not self.url or not self.token:
+            log.error('Partyline requires URL and token')
             return False
         parts = urlsplit(self.url)
         try:
@@ -465,7 +458,7 @@ class PartylineAdapter(BasePlatformAdapter):
                                 if self.__dict__.get('rooms_enabled', False) and message.get('roomId') not in self.__dict__.get('rooms', {}):
                                     await self._refresh_rooms()
                                 author = (message.get('author') or {}).get('id')
-                                if author in self.allowed and author not in self.__dict__.get('kinds', {}):
+                                if author and author not in self.__dict__.get('kinds', {}):
                                     await self._refresh_kinds()
                                 if self.online.is_set() and live_cursor:
                                     self._schedule_message(message)
@@ -645,10 +638,6 @@ class PartylineAdapter(BasePlatformAdapter):
     async def _receive(self, message, advance_cursor=True, clarify=False):
         mid = message['id']
         room = message['roomId']
-        if message.get('author', {}).get('id') not in self.allowed:
-            self.store.ingest(message, advance=advance_cursor)
-            self.store.finish(mid, 'ignored')
-            return
         body = message.get('body', '')
         text = body.strip()
         mention = '@' + (self.me or {}).get('handle', '')
@@ -666,7 +655,7 @@ class PartylineAdapter(BasePlatformAdapter):
         people = await self._get_participants()
         author = message.get('author', {})
         person = people.get(author.get('id'))
-        if not person or person.get('disabled') or person.get('id') not in self.allowed or person.get('kind') not in ('human', 'agent'):
+        if not person or person.get('disabled') or person.get('kind') not in ('human', 'agent'):
             self.store.finish(mid, 'ignored')
             return
         if mid in self.retracted:
@@ -877,9 +866,9 @@ class PartylineAdapter(BasePlatformAdapter):
 def register(ctx):
     ctx.register_platform(name='partyline', label='Partyline', adapter_factory=PartylineAdapter,
         check_fn=lambda: True,
-        validate_config=lambda cfg: bool(setting(cfg.extra or {}, 'url', 'PARTYLINE_URL') and setting(cfg.extra or {}, 'token', 'PARTYLINE_TOKEN') and allowed_users(cfg.extra or {})),
-        required_env=['PARTYLINE_URL', 'PARTYLINE_TOKEN', 'PARTYLINE_ALLOWED_USERS'],
-        allowed_users_env='PARTYLINE_ALLOWED_USERS', max_message_length=MAX_BODY,
+        validate_config=lambda cfg: bool(setting(cfg.extra or {}, 'url', 'PARTYLINE_URL') and setting(cfg.extra or {}, 'token', 'PARTYLINE_TOKEN')),
+        required_env=['PARTYLINE_URL', 'PARTYLINE_TOKEN'],
+        max_message_length=MAX_BODY,
         # A chat room cannot edit a posted message: low suppresses interim progress and streaming so
         # only the final reply is posted, instead of a separate post per tool call.
         display_tier='low',

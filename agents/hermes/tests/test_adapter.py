@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.environ.get('HERMES_AGENT_DIR', str(Path.home() / '.hermes' / 'hermes-agent')))
 sys.path.insert(0, str(ROOT))
 
-from hermes_partyline.adapter import CursorStore, PartylineAdapter, allowed_users, chunks
+from hermes_partyline.adapter import CursorStore, PartylineAdapter, chunks
 
 class CursorTests(unittest.TestCase):
     def test_cursor_persists_and_never_regresses(self):
@@ -41,19 +41,12 @@ class CursorTests(unittest.TestCase):
         self.assertTrue(all(p.strip() for p in parts))
         self.assertTrue(all(len(p.encode('utf-16-le')) // 2 <= 20000 for p in parts))
 
-    def test_allowlist_accepts_string_list_and_rejects_invalid_types(self):
-        self.assertEqual(allowed_users({'allowed_users': ' one, two ,,'}), {'one', 'two'})
-        self.assertEqual(allowed_users({'allowed_users': ['one', ' two ']}), {'one', 'two'})
-        self.assertEqual(allowed_users({'allowed_users': ['one', 3]}), set())
-        self.assertEqual(allowed_users({'allowed_users': ' , '}), set())
-
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
     def make_adapter(self, path):
         a = object.__new__(PartylineAdapter)
         a._write_runtime_status_safe = lambda *args, **kwargs: None
         a.store = CursorStore(path)
         a.me = {'id': 'agent-id', 'handle': 'bot'}
-        a.allowed = {'human-id'}
         a.retracted = set()
         a.given = {}
         a.active_message = {}
@@ -61,7 +54,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
 
         a._get_participants = AsyncMock(return_value={
             'human-id': {'id': 'human-id', 'kind': 'human', 'handle': 'human'},
-            'other-id': {'id': 'other-id', 'kind': 'human', 'handle': 'other'},
+            'disabled-id': {'id': 'disabled-id', 'kind': 'human', 'handle': 'disabled', 'disabled': True},
             'agent-2': {'id': 'agent-2', 'kind': 'agent', 'handle': 'peer'},
         })
         a.build_source = lambda **kwargs: __import__('gateway.session', fromlist=['SessionSource']).SessionSource(platform=__import__('gateway.config', fromlist=['Platform']).Platform.TELEGRAM, **{k:v for k,v in kwargs.items() if k != 'message_id'})
@@ -71,11 +64,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         a.handle_message = AsyncMock(side_effect=accept)
         return a
 
-    async def test_authorization_dedup_and_shared_room(self):
+    async def test_disabled_author_dedup_and_shared_room(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.make_adapter(Path(d) / 'state')
             def msg(mid, who): return {'id': mid, 'roomId': 'room', 'author': {'id': who}, 'body': 'hello'}
-            await a._receive(msg('001', 'other-id'))
+            await a._receive(msg('001', 'disabled-id'))
             await a._receive(msg('002', 'human-id'))
             await a._receive(msg('002', 'human-id'))
             self.assertEqual(a.handle_message.await_count, 1)
@@ -84,10 +77,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(event.source.user_id, 'human-id')
             self.assertEqual(CursorStore(a.store.path).cursor, '002')
 
-    async def test_unauthorized_payload_is_purged(self):
+    async def test_disabled_author_payload_is_purged(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.make_adapter(Path(d) / 'state')
-            await a._receive({'id':'001', 'roomId':'room', 'author':{'id':'other-id'}, 'body':'private secret'})
+            await a._receive({'id':'001', 'roomId':'room', 'author':{'id':'disabled-id'}, 'body':'private secret'})
             with a.store._db() as db:
                 self.assertEqual(db.execute('select payload from inbox where id=?', ('001',)).fetchone()[0], '{}')
 
@@ -128,7 +121,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_agent_cannot_issue_gateway_commands(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.make_adapter(Path(d) / 'state')
-            a.allowed.add('agent-2')
             await a._receive({'id':'001', 'roomId':'room', 'author':{'id':'agent-2'}, 'body':'@bot /new'})
             # A peer's slash-leading text is ordinary prose: delivered, but never a gateway command.
             event = a.handle_message.await_args.args[0]
@@ -228,7 +220,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         site = web.TCPSite(self.runner, '127.0.0.1', 0)
         await site.start()
         url = 'http://127.0.0.1:%s' % site._server.sockets[0].getsockname()[1]
-        self.config = PlatformConfig(extra={'url': url, 'token': 'secret', 'allowed_users': [' human-id ', 'agent-2'], 'allow_insecure_loopback': True})
+        self.config = PlatformConfig(extra={'url': url, 'token': 'secret', 'allow_insecure_loopback': True})
         self.home = patch('hermes_partyline.adapter.get_hermes_home', return_value=Path(self.tmp.name))
         self.platform = patch('hermes_partyline.adapter.Platform', return_value=Platform.TELEGRAM)
         self.home.start(); self.platform.start()
@@ -491,7 +483,6 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_agent_added_after_connecting_is_recognised(self):
         _, ws = await asyncio.wait_for(self.connections.get(), 1)
-        self.a.allowed.add('agent-2')
         everyone = await self.a._get_participants()
         self.a._get_participants.return_value = {'human-id': everyone['human-id']}
         await self.frame(ws, {'type': 'hello', 'participant': self.a.me})
