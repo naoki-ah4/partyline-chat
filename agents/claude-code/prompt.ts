@@ -36,11 +36,11 @@ export const formatPrompt = (
   ].join("\n");
 
 /** 本文が、このプログラムへのコマンドなら返す。自分への `@名前` は、前に付いていても構わない。 */
-export const parseControl = (body: string, handle: string): "new" | "compact" | null => {
+export const parseControl = (body: string, handle: string): "cancel" | "new" | "compact" | null => {
   const text = body.trim();
   const mention = `@${handle}`;
   const command = (text.toLowerCase().startsWith(`${mention.toLowerCase()} `) || text.toLowerCase().startsWith(`${mention.toLowerCase()}\n`) ? text.slice(mention.length) : text).trim();
-  return command === "/new" ? "new" : command === "/compact" ? "compact" : null;
+  return (["cancel", "new", "compact"] as const).find((name) => command.toLowerCase() === `/${name}`) ?? null;
 };
 
 /** 長い返事を、1件に収まる長さに分ける。なるべく段落か行の切れ目で切る。 */

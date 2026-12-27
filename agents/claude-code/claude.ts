@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from "node:child_process";
 import { getSessionInfo, query, type McpServerConfig, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 export type SessionEvents = {
@@ -17,7 +18,8 @@ export type Session = {
   compact: () => void;
   /** 作業中か、裏で動いている作業がある。 */
   isBusy: () => boolean;
-  close: () => void;
+  /** 作業中でも終わらせる。実行中のコマンドと裏の作業も止まり、プロセスが終わると解決する。 */
+  close: () => Promise<void>;
 };
 
 export type OpenSession = (options: { resume: string | null; instructions: string; tools: McpServerConfig; events: SessionEvents }) => Promise<Session>;
@@ -34,6 +36,9 @@ const userMessage = (content: string, composed: boolean): SDKUserMessage => ({
 
 /** 手が空いてから、本当に終わったと見なすまでの時間。続けて渡した発言や、裏の作業が終わった知らせで、すぐに動き出すことがある。 */
 const SETTLE_MS = 2_000;
+
+/** 終わるように頼んでから、強制的に終わらせるまでの時間。 */
+const KILL_AFTER_MS = 5_000;
 
 /** 後から足せる入力。閉じるまで終わらない。 */
 const createInput = () => {
@@ -72,12 +77,25 @@ export const createSessionOpener =
     let backgroundTasks = 0;
     let closed = false;
 
+    let child: ChildProcess | undefined;
+    let exited = Promise.resolve();
+
     const conversation = query({
       prompt: input.stream(),
       options: {
         cwd,
         ...(known && { resume }),
         pathToClaudeCodeExecutable: executable,
+        // SDK に任せると、閉じてから実行中のコマンドが止まるまでに数秒かかり、終わったことも分からない。
+        spawnClaudeCodeProcess({ command, args, cwd, env, signal }) {
+          const started = spawn(command, args, { cwd, env, signal, stdio: ["pipe", "pipe", "ignore"] });
+          child = started;
+          exited = new Promise((resolve) => {
+            started.once("exit", () => resolve());
+            started.once("error", () => resolve());
+          });
+          return started;
+        },
         env: { ...env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
         permissionMode: "auto",
         // 答える人がいないので、確認が要る操作は待たずに断る。
@@ -139,9 +157,13 @@ export const createSessionOpener =
       send: (text) => push(userMessage(text, true)),
       compact: () => push(userMessage("/compact", false)),
       isBusy: () => busy,
-      close() {
+      async close() {
         closed = true;
         clearTimeout(settling);
+        child?.kill("SIGTERM");
+        const force = setTimeout(() => child?.kill("SIGKILL"), KILL_AFTER_MS);
+        await exited;
+        clearTimeout(force);
         input.close();
         conversation.close();
       },

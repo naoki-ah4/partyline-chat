@@ -12,7 +12,7 @@ const EARLIER_LIMIT = 50;
 const FRESH_LIMIT = 20;
 
 type Options = {
-  partyline: Pick<Partyline, "history" | "rooms" | "participants" | "post">;
+  partyline: Pick<Partyline, "history" | "rooms" | "participants" | "post" | "setWorking">;
   store: Store;
   openSession: OpenSession;
   createTools: (roomId: string) => McpServerConfig;
@@ -21,12 +21,14 @@ type Options = {
   log: (text: string) => void;
 };
 
-type Open = { session: Session; usedAt: number; notices: string[] };
+type Open = { session: Session; usedAt: number };
 
 /** ルームごとに Claude Code を1つ持ち、届いたメッセージを渡して、返事を投稿する。 */
 export const createRooms = ({ partyline, store, openSession, createTools, maxSessions, log }: Options) => {
   const { state } = store;
   const open = new Map<string, Open>();
+  /** 次に話しかけられたときに、Claude に伝えること。 */
+  const notices = new Map<string, string[]>();
   /** ルームごとに、受け取った順と返す順を守るための列。 */
   const incoming = new Map<string, Promise<void>>();
   const outgoing = new Map<string, Promise<void>>();
@@ -48,7 +50,10 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
   const update = (roomId: string, change: Partial<RoomState>) => {
     Object.assign(roomState(roomId), change);
     store.save();
+    partyline.setWorking(Object.keys(state.rooms).filter((id) => state.rooms[id]!.working));
   };
+
+  const notify = (roomId: string, notice: string) => notices.set(roomId, [...(notices.get(roomId) ?? []), notice]);
 
   const say = (roomId: string, text: string) =>
     enqueue(outgoing, roomId, async () => {
@@ -60,14 +65,18 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
         }
         if (result.suppressed.length > 0) {
           const names = result.suppressed.map(({ handle }) => `@${handle}`).join(", ");
-          open.get(roomId)?.notices.push(`Your last message did not reach ${names}: calls between agents are paused or have hit their limit in this room.`);
+          notify(roomId, `Your last message did not reach ${names}: calls between agents are paused or have hit their limit in this room.`);
         }
       }
     });
 
-  const close = (roomId: string) => {
-    open.get(roomId)?.session.close();
+  /** 閉じている途中のセッション。終わる前に、同じ会話を開き直さないように。 */
+  const closing = new Map<string, Promise<void>>();
+  const close = async (roomId: string) => {
+    const entry = open.get(roomId);
     open.delete(roomId);
+    if (entry) closing.set(roomId, entry.session.close());
+    await closing.get(roomId);
   };
 
   /** 上限を超えた分を、長く使っていないものから閉じる。作業中のものは閉じない。会話は残り、次に話しかけられたら続きから開く。 */
@@ -75,7 +84,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
     const idle = [...open].filter(([roomId, { session }]) => roomId !== keep && !session.isBusy()).sort(([, a], [, b]) => a.usedAt - b.usedAt);
     for (const [roomId] of idle.slice(0, Math.max(0, open.size - maxSessions))) {
       log(`${roomId}: しばらく使っていないので閉じます`);
-      close(roomId);
+      void close(roomId);
     }
   };
 
@@ -85,6 +94,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
       existing.usedAt = ++clock;
       return existing;
     }
+    await closing.get(roomId);
     // 閉じたあとに遅れて届いた知らせで、次のセッションの状態を変えないように、自分がまだ開いているかを確かめる。
     const current = (run: () => void) => () => {
       if (open.get(roomId) === entry) run();
@@ -112,7 +122,7 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
           })(),
       },
     });
-    const entry: Open = { session, usedAt: ++clock, notices: [] };
+    const entry: Open = { session, usedAt: ++clock };
     open.set(roomId, entry);
     trim(roomId);
     return entry;
@@ -142,8 +152,21 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
     if (!known()) await refresh();
 
     const control = kindOf(message.author.id) === "human" ? parseControl(message.body, me!.handle) : null;
+    if (control === "cancel") {
+      if (!open.get(roomId)?.session.isBusy()) {
+        await say(roomId, "進行中の作業はありません。");
+        return;
+      }
+      // プロセスごと閉じて、裏の作業と、まだ手を付けていない依頼も止める。会話は残り、次に話しかけられたら続きから開く。
+      await close(roomId);
+      notify(roomId, "The work that was in progress, including background tasks and requests you had not started, was cancelled with /cancel. Do not resume it unless asked.");
+      update(roomId, { seen: message.id, working: false });
+      await say(roomId, "作業を中止しました。");
+      return;
+    }
     if (control === "new") {
-      close(roomId);
+      await close(roomId);
+      notices.delete(roomId);
       update(roomId, { sessionId: null, seen: message.id, working: false });
       await say(roomId, "新しいセッションを始めます。");
       return;
@@ -165,9 +188,10 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
     const prompt = formatPrompt(message, {
       ...context,
       room: room?.kind === "room" ? { kind: "room", name: room.name } : { kind: "dm" },
-      notices: entry.notices.splice(0),
+      notices: notices.get(roomId) ?? [],
       kindOf,
     });
+    notices.delete(roomId);
     update(roomId, { seen: message.id, working: true });
     entry.session.send(prompt);
   };
@@ -194,8 +218,8 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
       state.cursor = cursor;
       store.save();
     },
-    close() {
-      for (const roomId of [...open.keys()]) close(roomId);
+    async close() {
+      await Promise.all([...open.keys()].map(close));
     },
   };
 };

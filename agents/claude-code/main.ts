@@ -44,9 +44,9 @@ const rooms = createRooms({
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
     partyline.stop();
-    rooms.close();
+    await rooms.close();
     process.exit(0);
   });
 }

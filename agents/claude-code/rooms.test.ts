@@ -11,12 +11,14 @@ const room = (id: string): Room => ({ id, kind: "room", name: id, paused: false,
 const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State } = {}) => {
   const log: MessageView[] = [];
   const posts: { roomId: string; body: string }[] = [];
+  const working: string[][] = [];
   const sessions: { resume: string | null; events: SessionEvents; sent: string[]; compacted: number; busy: boolean; closed: boolean }[] = [];
   const rooms = createRooms({
     partyline: {
       history: async (roomId, { before, limit = 50 }) => ({ ok: true, messages: log.filter((message) => message.roomId === roomId && (!before || message.id < before)).slice(-limit) }),
       rooms: async () => ["r1", "r2", "r3"].map(room),
       participants: async () => [person("naoki", "human"), person("hermes", "agent"), person("claude", "agent")],
+      setWorking: (roomIds) => void working.push(roomIds),
       post: async (roomId, body) => {
         posts.push({ roomId, body });
         return { ok: true, id: "x", mentioned: [], unresolved: [], suppressed: [] };
@@ -30,7 +32,7 @@ const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State }
         send: (text) => void (session.sent.push(text), (session.busy = true)),
         compact: () => void session.compacted++,
         isBusy: () => session.busy,
-        close: () => void (session.closed = true),
+        close: async () => void (session.closed = true),
       };
     },
     createTools: () => ({}) as McpServerConfig,
@@ -47,7 +49,7 @@ const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State }
     sessions[index]!.busy = false;
     sessions[index]!.events.onIdle();
   };
-  return { rooms, state, posts, sessions, write, finish, hello: () => rooms.hello({ id: "claude", kind: "agent", handle: "claude" }) };
+  return { rooms, state, posts, working, sessions, write, finish, hello: () => rooms.hello({ id: "claude", kind: "agent", handle: "claude" }) };
 };
 
 test("同じルームの発言は1つのセッションに渡し、間の会話を添える。返事はそのルームに投稿する", async () => {
@@ -138,4 +140,27 @@ test("Claude Code が途中で落ちたら知らせ、次は続きから開く",
   await vi.waitFor(() => expect(posts).toHaveLength(1));
   await rooms.receive(write("naoki", "続けて"));
   expect(sessions[1]!.resume).toBe("s1");
+});
+
+test("/cancel で、作業中のものを閉じる。会話は続きから開き、中止したことを伝える", async () => {
+  const { rooms, hello, write, sessions, posts, working } = setup();
+  await hello();
+  await rooms.receive(write("naoki", "/cancel"));
+  expect(posts.at(-1)!.body).toContain("ありません");
+  await rooms.receive(write("naoki", "消して"));
+  sessions[0]!.events.onStart("s1");
+  expect(working.at(-1)).toEqual(["r1"]);
+
+  await rooms.receive(write("naoki", "/cancel"));
+
+  expect(sessions[0]!.closed).toBe(true);
+  expect(working.at(-1)).toEqual([]);
+  // 閉じる前に終わっていた返事が、後から届いても投稿しない。
+  sessions[0]!.events.onReply("消しました");
+  await rooms.receive(write("naoki", "残して"));
+  expect(posts.map(({ body }) => body).at(-1)).toBe("作業を中止しました。");
+  expect(sessions[1]!.resume).toBe("s1");
+  expect(sessions[1]!.sent[0]).toMatch(/<notice>.*cancelled/);
+  await rooms.receive(write("naoki", "次"));
+  expect(sessions[1]!.sent[1]).not.toContain("<notice>");
 });

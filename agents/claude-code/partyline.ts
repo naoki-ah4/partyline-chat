@@ -24,6 +24,7 @@ type Options = {
 export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaughtUp, onMessage }: Options) => {
   const headers = { Authorization: `Bearer ${token}` };
   let me: Me | null = null;
+  let working: string[] = [];
 
   const get = async <T extends object>(path: string): Promise<Outcome<T>> => {
     try {
@@ -60,8 +61,10 @@ export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaug
       return !result.ok && result.error === "unauthenticated" ? "signed_out" : "retry";
     },
     onStatus(status) {
-      if (status === "online") setOnline();
-      else online = new Promise((resolve) => (setOnline = resolve));
+      if (status === "online") {
+        setOnline();
+        reportWorking();
+      } else online = new Promise((resolve) => (setOnline = resolve));
       onStatus(status);
     },
     onHello(participant) {
@@ -71,6 +74,9 @@ export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaug
     onCaughtUp,
     onMessage,
   });
+
+  /** 画面の表示のためだけなので、届かなくても気にしない。繋ぎ直したときに、もう一度送る。 */
+  const reportWorking = () => void connection.request({ type: "working", roomIds: working });
 
   /** 送って、返事を受け取る。切れていれば待ち、返事の前に切れたら送り直す。何度送っても同じ結果になるものだけに使う。 */
   const ask = async <T extends object>(frame: { type: string } & Record<string, unknown>): Promise<Outcome<T>> => {
@@ -88,6 +94,12 @@ export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaug
     start: connection.start,
     stop: connection.stop,
     history,
+    /** いま作業しているルームのすべてを知らせる。 */
+    setWorking(roomIds: string[]) {
+      if (roomIds.length === working.length && roomIds.every((roomId) => working.includes(roomId))) return;
+      working = roomIds;
+      reportWorking();
+    },
     rooms: async (): Promise<Room[] | null> => {
       const result = await getWithRetry<Rooms>("/rooms");
       return result.ok ? result.rooms : null;
