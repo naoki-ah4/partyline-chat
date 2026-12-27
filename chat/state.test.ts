@@ -11,7 +11,7 @@ const message = (id: string, { roomId = "r1", author = "a1" } = {}): MessageView
   body: id,
   mentions: [],
 });
-const room = (id: string, joined = true): Room => ({ id, name: id, paused: false, archived: false, joined, joinedAfter: null, members: [] });
+const room = (id: string, joined = true): Room => ({ id, kind: "room", name: id, paused: false, archived: false, joined, joinedAfter: null, members: [] });
 const ids = (state: ChatState, roomId = "r1") => state.timelines[roomId]?.messages.map(({ id }) => id);
 
 test("重なって届いたメッセージは1つにまとめ、ID 順に並べる", () => {

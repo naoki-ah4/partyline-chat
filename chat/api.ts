@@ -25,7 +25,8 @@ const request = async <T extends object>(method: string, path: string, body?: ob
 export const api = {
   rooms: () => request<Rooms>("GET", "/rooms"),
   participants: () => request<{ participants: ParticipantView[] }>("GET", "/participants"),
-  createRoom: (name: string) => request<{ room: Pick<Room, "id" | "name"> }>("POST", "/rooms", { name }),
+  createRoom: (name: string) => request<{ room: Pick<Room, "id"> }>("POST", "/rooms", { name }),
+  openDm: (participantId: string) => request<{ roomId: string }>("POST", "/dms", { participantId }),
   setMember: (roomId: string, participantId: string, member: boolean) =>
     request(member ? "PUT" : "DELETE", `/rooms/${roomId}/members/${participantId}`),
   createParticipant: (input: InferInput<typeof CreateParticipantInput>) =>

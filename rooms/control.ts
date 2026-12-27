@@ -1,4 +1,4 @@
-import { eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
 import { SYSTEM_ID, Ulid } from "../db/ids";
@@ -23,14 +23,15 @@ const record = (db: Db, roomId: string, body: string, nextId: () => string) => {
   return id;
 };
 
-const activeRooms = (db: Db) => db.select().from(schema.rooms).where(isNull(schema.rooms.archivedAt)).all();
+/** 全ルームへの操作を記録するルーム。dm には、止める対象の「エージェント同士の呼び出し」がないので残さない。 */
+const activeRooms = (db: Db) => db.select().from(schema.rooms).where(and(isNull(schema.rooms.archivedAt), eq(schema.rooms.kind, "room"))).all();
 
-/** 操作の対象にするルーム。メンバーか admin でなければ操作できない。 */
+/** 操作の対象にするルーム。メンバーか admin でなければ操作できない。dm は対象にならない。 */
 const controllableRoom = (db: Db, actor: Participant, roomId: string) => {
   const room = db.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
   if (!room) return fail("not_found");
 
-  if (room.archivedAt !== null || (actor.role !== "admin" && !isMember(db, roomId, actor.id))) return fail("forbidden");
+  if (room.kind === "dm" || room.archivedAt !== null || (actor.role !== "admin" && !isMember(db, roomId, actor.id))) return fail("forbidden");
   return ok({ room });
 };
 

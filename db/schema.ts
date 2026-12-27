@@ -51,13 +51,20 @@ export const tokens = sqliteTable("tokens", {
   revokedAt: integer("revoked_at"),
 });
 
-export const rooms = sqliteTable("rooms", {
-  id: text().primaryKey(),
-  name: text().notNull().unique(),
-  /** 停止中の時刻。NULL なら稼働中。停止中はエージェント発のメッセージが誰も起こさない。 */
-  pausedAt: integer("paused_at"),
-  archivedAt: integer("archived_at"),
-});
+/** ルーム。1対1の会話(DM)も、2人だけのルームとしてここに持つ。 */
+export const rooms = sqliteTable(
+  "rooms",
+  {
+    id: text().primaryKey(),
+    kind: text({ enum: ["room", "dm"] }).notNull().default("room"),
+    /** ルーム名。dm では名前ではなく、2人の参加者 ID を小さい順に `:` で繋いだもの。同じ2人の dm が2つできるのを、この一意制約で防ぐ。 */
+    name: text().notNull().unique(),
+    /** 停止中の時刻。NULL なら稼働中。停止中はエージェント発のメッセージが誰も起こさない。dm では使わない。 */
+    pausedAt: integer("paused_at"),
+    archivedAt: integer("archived_at"),
+  },
+  (t) => [check("rooms_kind", sql`${t.kind} IN ('room', 'dm')`)],
+);
 
 /** ルームへの参加。既読位置と、他のエージェントを起こす予算もここに持つ。 */
 export const roomMembers = sqliteTable(

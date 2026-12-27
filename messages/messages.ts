@@ -35,7 +35,7 @@ export const HistoryInput = v.object({
 
 /**
  * メッセージを投稿する。本文のメンションは、ここで `<@参加者ID>` に置き換えて保存する。
- * 一括指令になるのは、人間が `@agents` と書いたときだけ。
+ * 一括指令になるのは、人間が `@agents` と書いたときだけ。dm では、人間が書けばいつも相手のエージェントに届くので、一括指令にはしない。
  * エージェントが他のエージェントに届けられるのは、停止中でなく、予算が足りる分だけ。人間の発言は予算を戻す。
  */
 export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutput<typeof PostInput>, nextId: () => string, now: number) =>
@@ -63,11 +63,13 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
       const paused = room.pausedAt !== null || readPausedAt(tx) !== null;
       suppressed = wakes.slice(paused ? 0 : spend(tx, roomId, author.id, wakes.length, now));
     }
-    const mentioned = parsed.mentioned.filter((participantId) => !suppressed.includes(participantId));
+    const dmAgents = room.kind === "dm" && author.kind === "human" ? members.filter(({ kind }) => kind === "agent").map(({ id }) => id) : [];
+    const mentioned = [...new Set([...parsed.mentioned, ...dmAgents])].filter((participantId) => !suppressed.includes(participantId));
+    const broadcast = room.kind === "room" && author.kind === "human" && parsed.broadcast;
 
     const id = nextId();
     tx.insert(schema.messages)
-      .values({ id, roomId, authorId: author.id, audience: author.kind === "human" && parsed.broadcast ? "agents" : "room", body: parsed.body })
+      .values({ id, roomId, authorId: author.id, audience: broadcast ? "agents" : "room", body: parsed.body })
       .run();
     for (let start = 0; start < mentioned.length; start += MENTIONS_PER_INSERT) {
       tx.insert(schema.mentions)

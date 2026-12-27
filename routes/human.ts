@@ -9,7 +9,7 @@ import type { Participant } from "../db/participants";
 import { CreateParticipantInput, UpdateParticipantInput, UpdateProfileInput } from "../participants/participants";
 import { IssueTokenInput } from "../participants/tokens";
 import { fail } from "../result";
-import { CreateRoomInput } from "../rooms/rooms";
+import { CreateRoomInput, OpenDmInput } from "../rooms/rooms";
 import { getWorkspace } from "../workspace";
 import { respond, respondError } from "./respond";
 import { validate } from "./validate";
@@ -95,6 +95,7 @@ export const human = new Hono<HumanEnv>()
   .post("/api/rooms", validate("json", CreateRoomInput), async (c) =>
     respond(c, await getWorkspace(c.env).createRoom(c.var.credential, c.req.valid("json"))),
   )
+  .post("/api/dms", validate("json", OpenDmInput), async (c) => respond(c, await getWorkspace(c.env).openDm(c.var.credential, c.req.valid("json"))))
   // /api/pause と /api/resume は、全ルームに対する非常停止とその解除。
   .post("/api/pause", async (c) => respond(c, await getWorkspace(c.env).pause(c.var.credential, { roomId: null })))
   .post("/api/resume", async (c) => respond(c, await getWorkspace(c.env).resume(c.var.credential, { roomId: null })))

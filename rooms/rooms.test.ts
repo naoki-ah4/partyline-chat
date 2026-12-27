@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { SYSTEM_ID } from "../db/ids";
-import { access, createWorkspace } from "../test/workspace";
+import { access, createWorkspace, unwrap } from "../test/workspace";
 
 const admin = access("sub-admin", "admin@example.com");
 const guest = access("sub-guest", "guest@example.com");
@@ -82,10 +82,72 @@ test("ルームの一覧。admin にはすべて、それ以外には参加し�
     ok: true,
     paused: false,
     rooms: [
-      { id: general.room.id, name: "general", paused: false, archived: false, joined: true, joinedAfter: null, members: expect.arrayContaining([me.id, agent.id]) },
-      { id: secret.room.id, name: "secret", paused: false, archived: false, joined: false, joinedAfter: null, members: [] },
+      { id: general.room.id, kind: "room", name: "general", paused: false, archived: false, joined: true, joinedAfter: null, members: expect.arrayContaining([me.id, agent.id]) },
+      { id: secret.room.id, kind: "room", name: "secret", paused: false, archived: false, joined: false, joinedAfter: null, members: [] },
     ],
   });
   expect(await workspace.listRooms(agent.credential)).toMatchObject({ rooms: [{ name: "general", joined: true }] });
   expect(await workspace.listRooms(guest)).toEqual({ ok: true, paused: false, rooms: [] });
+});
+
+/** admin、もう1人の人間、エージェント2体を用意する。 */
+const setupDm = async () => {
+  const context = createWorkspace();
+  const adminId = (await context.workspace.whoami(admin))!.id;
+  const guestId = (await context.workspace.whoami(guest))!.id;
+  const hermes = await context.addAgent("hermes");
+  const muse = await context.addAgent("muse");
+  return { ...context, adminId, guestId, hermes, muse };
+};
+
+test("DM は、どちらから開いても同じものになる", async () => {
+  const { workspace, sql, adminId, guestId } = await setupDm();
+
+  const opened = unwrap(await workspace.openDm(guest, { participantId: adminId }));
+
+  expect(await workspace.openDm(admin, { participantId: guestId })).toEqual(opened);
+  expect(await sql("SELECT kind FROM rooms")).toEqual([{ kind: "dm" }]);
+  expect(unwrap(await workspace.listRooms(guest)).rooms).toMatchObject([{ id: opened.roomId, kind: "dm", peerId: adminId, joined: true }]);
+  expect(unwrap(await workspace.listRooms(admin)).rooms).toMatchObject([{ peerId: guestId }]);
+  expect(unwrap(await workspace.listRooms(admin)).rooms[0]).not.toHaveProperty("name");
+});
+
+test("DM を始められるのは人間だけで、相手は自分以外の有効な参加者に限る", async () => {
+  const { workspace, adminId, guestId, hermes, muse } = await setupDm();
+  await workspace.updateParticipant(admin, { participantId: muse.id, disabled: true });
+
+  expect(await workspace.openDm(hermes.credential, { participantId: adminId })).toEqual({ ok: false, error: "forbidden" });
+  expect(await workspace.openDm(guest, { participantId: guestId })).toEqual({ ok: false, error: "forbidden" });
+  expect(await workspace.openDm(guest, { participantId: SYSTEM_ID })).toEqual({ ok: false, error: "forbidden" });
+  expect(await workspace.openDm(guest, { participantId: muse.id })).toEqual({ ok: false, error: "conflict" });
+  expect(await workspace.openDm(guest, { participantId: "01ARZ3NDEKTSV4RRFFQ69G5FAV" })).toEqual({ ok: false, error: "not_found" });
+});
+
+test("他の人の DM は、admin でも見えず、入れず、操作もできない", async () => {
+  const { workspace, adminId, hermes } = await setupDm();
+  const { roomId } = unwrap(await workspace.openDm(guest, { participantId: hermes.id }));
+  const forbidden = { ok: false, error: "forbidden" };
+
+  expect(unwrap(await workspace.listRooms(admin)).rooms).toEqual([]);
+  expect(await workspace.history(admin, { roomId, limit: 50 })).toEqual(forbidden);
+  expect(await workspace.post(admin, { roomId, body: "x" })).toEqual(forbidden);
+  expect(await workspace.setMember(admin, { roomId, participantId: adminId, member: true })).toEqual(forbidden);
+  expect(await workspace.setMember(admin, { roomId, participantId: hermes.id, member: false })).toEqual(forbidden);
+  expect(await workspace.pause(admin, { roomId })).toEqual(forbidden);
+  expect(await workspace.refill(guest, { roomId })).toEqual(forbidden);
+});
+
+test("DM と同じ形の名前では、ルームを作れない", async () => {
+  const { workspace, adminId, guestId } = await setupDm();
+
+  expect(await workspace.createRoom(admin, { name: [adminId, guestId].sort().join(":") })).toEqual({ ok: false, error: "invalid" });
+});
+
+test("非常停止の記録は、DM には残さない", async () => {
+  const { workspace, sql, hermes } = await setupDm();
+  await workspace.openDm(guest, { participantId: hermes.id });
+
+  unwrap(await workspace.pause(admin, { roomId: null }));
+
+  expect(await sql("SELECT id FROM messages")).toEqual([]);
 });

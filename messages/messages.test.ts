@@ -159,3 +159,35 @@ test("無効にされた参加者は、メンションの対象にならない",
 
   expect(await say(naoki, "@hermes いる?")).toMatchObject({ mentioned: [], unresolved: ["hermes"] });
 });
+
+test("DM では、人間が書けばメンションがなくても相手のエージェントに届く", async () => {
+  const { workspace, connect, hermes, claude } = await setup();
+  const dm = await workspace.openDm(naoki, { participantId: hermes.id });
+  if (!dm.ok) throw new Error(dm.error);
+  const online = await connect(hermes.credential);
+
+  const plain = await workspace.post(naoki, { roomId: dm.roomId, body: "調べて" });
+  // 二重に届いたり、一括指令になったりしない。
+  await workspace.post(naoki, { roomId: dm.roomId, body: "@hermes @agents @claude-code" });
+
+  expect(plain).toMatchObject({ mentioned: [{ id: hermes.id }] });
+  expect(await online.drain()).toMatchObject([
+    { message: { body: "調べて", mentions: [{ id: hermes.id }] } },
+    { message: { audience: "room", mentions: [{ id: hermes.id }] } },
+  ]);
+  expect((await connect(claude.credential, "0".repeat(26))).opening).toMatchObject([{ type: "hello" }, { type: "caught_up" }]);
+  // 繋いでいない間の分も、繋ぎ直せば届く。
+  expect((await connect(hermes.credential, "0".repeat(26))).opening).toHaveLength(4);
+});
+
+test("DM のエージェントの返事は、メンションがなくても人間に届く", async () => {
+  const { workspace, connect, hermes } = await setup();
+  const dm = await workspace.openDm(naoki, { participantId: hermes.id });
+  if (!dm.ok) throw new Error(dm.error);
+  const online = await connect(naoki);
+
+  const reply = await workspace.post(hermes.credential, { roomId: dm.roomId, body: "調べました" });
+
+  expect(reply).toMatchObject({ ok: true, mentioned: [], suppressed: [] });
+  expect(await online.drain()).toMatchObject([{ message: { body: "調べました", mentions: [] } }]);
+});

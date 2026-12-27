@@ -15,6 +15,13 @@
       "when": 1798309375102,
       "tag": "0001_friendly_screwball",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798341662939,
+      "tag": "0002_remarkable_butterfly",
+      "breakpoints": true
     }
   ]
 }

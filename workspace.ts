@@ -25,7 +25,7 @@ import {
 import { issueToken, revokeToken, type IssueTokenInput, type RevokeTokenInput } from "./participants/tokens";
 import { fail, ok, type Failure } from "./result";
 import { pause, refill, resume, type PauseInput, type RefillInput, type ResumeInput } from "./rooms/control";
-import { createRoom, listRooms, setMember, type CreateRoomInput, type SetMemberInput } from "./rooms/rooms";
+import { createRoom, listRooms, openDm, setMember, type CreateRoomInput, type OpenDmInput, type SetMemberInput } from "./rooms/rooms";
 
 /** ワークスペース全体の状態を持つ Durable Object。インスタンスは1つだけ。 */
 export class Workspace extends DurableObject<Env> {
@@ -137,6 +137,10 @@ export class Workspace extends DurableObject<Env> {
 
   createRoom(credential: Credential, input: InferOutput<typeof CreateRoomInput>) {
     return this.as(credential, (actor) => createRoom(this.db, actor, input, this.nextId));
+  }
+
+  openDm(credential: Credential, input: InferOutput<typeof OpenDmInput>) {
+    return this.as(credential, (actor) => openDm(this.db, actor, input, this.nextId));
   }
 
   setMember(credential: Credential, input: InferOutput<typeof SetMemberInput>) {
