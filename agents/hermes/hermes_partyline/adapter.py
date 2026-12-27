@@ -248,6 +248,9 @@ class PartylineAdapter(BasePlatformAdapter):
         # them, so a failed lookup falls back to the room id.
         self.rooms = {}
         self.rooms_enabled = True
+        # Participant id -> 'human' | 'agent'. Message frames do not carry the author's kind, and
+        # scheduling needs it before the message is processed.
+        self.kinds = {}
 
     async def connect(self, *, is_reconnect=False):
         if not self.url or not self.token or not self.allowed:
@@ -327,6 +330,15 @@ class PartylineAdapter(BasePlatformAdapter):
             if not data.get('ok') or not isinstance(data.get('participants'), list):
                 raise ConnectionError('participant lookup failed')
             return {p['id']: p for p in data['participants'] if isinstance(p, dict) and 'id' in p}
+
+    async def _refresh_kinds(self):
+        """Best effort: an author of unknown kind is still delivered, but slash-leading text may lose its place in the room."""
+        try:
+            people = await asyncio.wait_for(self._get_participants(), 5)
+        except Exception:
+            log.info('Partyline participant kinds unavailable')
+            return
+        self.kinds = {pid: person.get('kind') for pid, person in people.items()}
 
     async def _get_rooms(self):
         """Room id -> {kind: 'room'|'dm', name? | peerId?} from the server's room list."""
@@ -443,6 +455,7 @@ class PartylineAdapter(BasePlatformAdapter):
                                 # source-building paths agree; a failure falls back to room ids.
                                 self.rooms_enabled = True
                                 await self._refresh_rooms()
+                                await self._refresh_kinds()
                                 self._mark_connected()
                                 initial = getattr(self, '_initial_connection', None)
                                 if initial and not initial.done(): initial.set_result(True)
@@ -451,6 +464,9 @@ class PartylineAdapter(BasePlatformAdapter):
                                 self.store.ingest(message, advance=live_cursor)
                                 if self.__dict__.get('rooms_enabled', False) and message.get('roomId') not in self.__dict__.get('rooms', {}):
                                     await self._refresh_rooms()
+                                author = (message.get('author') or {}).get('id')
+                                if author in self.allowed and author not in self.__dict__.get('kinds', {}):
+                                    await self._refresh_kinds()
                                 if self.online.is_set() and live_cursor:
                                     self._schedule_message(message)
                             elif kind == 'retracted':
@@ -554,11 +570,13 @@ class PartylineAdapter(BasePlatformAdapter):
         mention = '@' + (self.me or {}).get('handle', '')
         if text.lower().startswith(mention.lower() + ' '):
             text = text[len(mention):].strip()
-        if text.startswith('/'):
+        # Only humans steer a running turn. Peer text, slash-leading or not, waits its turn in the room.
+        steers = self.__dict__.get('kinds', {}).get((message.get('author') or {}).get('id')) != 'agent'
+        if steers and text.startswith('/'):
             return self._spawn_ingress(self._receive(message, advance_cursor=False))
         # Plain-text answers to an active clarify prompt are control input too.
         source = self._source_for(message)
-        if self._has_clarification(self._source_session_key(source)):
+        if steers and self._has_clarification(self._source_session_key(source)):
             return self._spawn_ingress(self._receive(message, advance_cursor=False, clarify=True))
         rooms = self.__dict__.setdefault('room_jobs', {})
         room = message['roomId']
@@ -579,22 +597,6 @@ class PartylineAdapter(BasePlatformAdapter):
                 rooms.pop(room, None)
         task.add_done_callback(remove)
         return task
-
-    async def _wait_room_predecessor(self, room):
-        """Await the work already queued for *room* when this turn runs outside its FIFO.
-
-        Slash-leading peer text bypasses the FIFO at scheduling time so a human command is never
-        held behind a running turn; once it turns out to be ordinary text, it must still land after
-        the room's earlier messages. The task holding the chain is the current task for a normal
-        queued turn, so this is a no-op there.
-        """
-        predecessor = getattr(self, 'room_jobs', {}).get(room)
-        if predecessor is None or predecessor is asyncio.current_task() or predecessor.done():
-            return
-        try:
-            await asyncio.shield(predecessor)
-        except (Exception, asyncio.CancelledError):
-            pass
 
     def _queue(self, coro):
         previous = self.last_job
@@ -674,8 +676,7 @@ class PartylineAdapter(BasePlatformAdapter):
         if self.__dict__.get('rooms_enabled', False) and room not in self.__dict__.get('rooms', {}):
             await self._refresh_rooms()
         source = self._source_for(message, people, is_bot=person['kind'] == 'agent')
-        is_agent = person['kind'] == 'agent'
-        if is_agent and is_command:
+        if person['kind'] == 'agent' and is_command:
             # A peer's `/etc/hosts を見て` is prose, not a gateway command: deliver it as ordinary
             # text and let the gateway's control gate refuse it. Silently dropping it loses a peer's
             # message, and treating it as control hands a peer authority it does not have.
@@ -688,10 +689,6 @@ class PartylineAdapter(BasePlatformAdapter):
             self.store.cancel_pending(room, mid)
         key = self._source_session_key(source)
         if not is_command:
-            if is_agent:
-                # Slash-leading peer text was scheduled outside the room FIFO; it still lands after
-                # whatever this room already queued, never ahead of it.
-                await self._wait_room_predecessor(room)
             # The completion hook fires before the gateway releases its guard.
             while key in self._active_sessions or room in self.__dict__.setdefault('reconciliations', {}):
                 if mid in self.retracted:

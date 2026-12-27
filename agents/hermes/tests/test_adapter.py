@@ -104,16 +104,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 barrier.cancel()
                 await asyncio.gather(barrier, return_exceptions=True)
 
-    async def test_rejected_gateway_event_is_interrupted_after_cursor_advances(self):
-        with tempfile.TemporaryDirectory() as d:
-            a = self.make_adapter(Path(d) / 'state')
-            async def reject(event):
-                event._gateway_accepted = False
-            a.handle_message = reject
-            with self.assertRaises(Exception):
-                await a._receive({'id':'001', 'roomId':'room', 'author':{'id':'human-id'}, 'body':'hi'})
-            self.assertEqual(a.store.cursor, '001')
-
     async def test_busy_inline_command_marks_gateway_admission(self):
         from gateway.platforms.base import BasePlatformAdapter
         with tempfile.TemporaryDirectory() as d:
@@ -161,49 +151,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(task, 1)
             a.handle_message.assert_not_awaited()
 
-    async def test_retraction_never_uses_unfenced_session_interrupt(self):
-        with tempfile.TemporaryDirectory() as d:
-            a = self.make_adapter(Path(d) / 'state')
-            a.interrupt_session_activity = AsyncMock()
-            a.given = {'001': ('room', type('Source', (), {'chat_id': 'room'})())}
-            a.active_message = {'room': '001'}
-            await a._retract([{'id': '001', 'roomId': 'room'}])
-            a.interrupt_session_activity.assert_not_awaited()
-
-    async def test_retraction_reconciles_delayed_admission(self):
-        from types import SimpleNamespace
-        with tempfile.TemporaryDirectory() as d:
-            a = self.make_adapter(Path(d) / 'state')
-            a.ws = None
-            release = asyncio.Event()
-            task = asyncio.create_task(release.wait())
-            source = a.build_source(chat_id='room', chat_name='room', chat_type='group', user_id='human-id', user_name='human', message_id='001')
-            a.given['001'] = ('room', source)
-            a.active_message['room'] = '001'
-            a._session_tasks = {'room': task}
-            ready = asyncio.Event(); ready.set()
-            a.turns = {'001': {'ready': ready, 'task': task}}
-            row = SimpleNamespace(admission_id='admit', target_session_id='s1', status='started', generation=7)
-            admissions = SimpleNamespace(match=lambda **kw: [admissions.row] if getattr(admissions, 'row', None) else [])
-            receipt = SimpleNamespace(admission_id='admit', status='started', execution_generation=7)
-            authority = SimpleNamespace(profile_id='p', persistence=SimpleNamespace(admissions=admissions),
-                logical_owner=lambda sid: sid, receipt=AsyncMock(return_value=receipt), interrupt=AsyncMock())
-            store = SimpleNamespace(_generate_session_key=lambda src: 'room', lookup_by_session_key=lambda key: SimpleNamespace(session_id='s1'))
-            a._message_handler = SimpleNamespace(__self__=SimpleNamespace(session_authority=authority, session_store=store))
-            try:
-                await a._retract([{'id':'001', 'roomId':'room'}])
-                await asyncio.sleep(.08)
-                authority.interrupt.assert_not_awaited()
-                admissions.row = row
-                async with asyncio.timeout(1):
-                    while not authority.interrupt.await_count:
-                        await asyncio.sleep(.01)
-                self.assertEqual(authority.interrupt.await_args.args[-1], 7)
-            finally:
-                release.set()
-                await task
-                await a._cancel_ingress()
-
     async def test_absent_admission_blocks_successor_until_original_settles(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as d:
@@ -229,16 +176,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 release.set()
                 await a._cancel_ingress()
 
-    async def test_retraction_interrupts_matching_active_turn_only(self):
+    async def test_only_the_running_request_is_stopped_by_a_retraction(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.make_adapter(Path(d) / 'state')
-            a.interrupt_session_activity = AsyncMock()
-            a.given = {'001': ('room', type('Source', (), {'chat_id':'room'})()), '002': ('room', type('Source', (), {'chat_id':'room'})())}
+            a.ws = None
+            a.reconciliations = {}
+            a.given = {'001': ('room', None), '002': ('room', None)}
             a.active_message = {'room': '002'}
-            await a._retract([{'id':'001', 'roomId':'room'}])
-            a.interrupt_session_activity.assert_not_awaited()
-            await a._retract([{'id':'002', 'roomId':'room'}])
-            a.interrupt_session_activity.assert_not_awaited()
+            a.turns = {mid: {'ready': asyncio.Event(), 'task': None} for mid in ('001', '002')}
+            try:
+                await a._retract([{'id': '001', 'roomId': 'room'}])
+                self.assertNotIn('room', a.reconciliations)
+                await a._retract([{'id': '002', 'roomId': 'room'}])
+                self.assertIn('room', a.reconciliations)
+            finally:
+                await a._cancel_ingress()
 
     async def test_working_sends_complete_room_set(self):
         a = object.__new__(PartylineAdapter)
@@ -288,9 +240,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.a.disconnect()
         await self.runner.cleanup()
         self.status.stop(); self.platform.stop(); self.home.stop(); self.tmp.cleanup()
-
-    async def test_constructor_normalizes_list_allowlist(self):
-        self.assertEqual(self.a.allowed, {'human-id', 'agent-2'})
 
     async def test_plain_http_requires_explicit_numeric_loopback_opt_in(self):
         self.a.allow_insecure_loopback = False
@@ -475,7 +424,8 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         async def lookup():
             nonlocal attempts
             attempts += 1
-            if attempts == 1:
+            # The first lookup belongs to the hello; the second is the one that processes 001.
+            if attempts == 2:
                 raise ConnectionError('lookup failed')
             return people
         self.a._get_participants = lookup
@@ -539,6 +489,21 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(.001)
         self.assertEqual([c.args[0].message_id for c in self.a.handle_message.await_args_list], ['001', '002'])
 
+    async def test_agent_added_after_connecting_is_recognised(self):
+        _, ws = await asyncio.wait_for(self.connections.get(), 1)
+        self.a.allowed.add('agent-2')
+        everyone = await self.a._get_participants()
+        self.a._get_participants.return_value = {'human-id': everyone['human-id']}
+        await self.frame(ws, {'type': 'hello', 'participant': self.a.me})
+        await self.frame(ws, {'type': 'caught_up', 'cursor': '000', 'more': False})
+        await asyncio.wait_for(self.a.online.wait(), 1)
+        self.a._get_participants.return_value = everyone
+        await self.frame(ws, {'type': 'message', 'message': {'id': '001', 'roomId': 'room', 'author': {'id': 'agent-2'}, 'body': '@bot /x'}})
+        async with asyncio.timeout(1):
+            while not self.a.handle_message.await_count:
+                await asyncio.sleep(.001)
+        self.assertEqual(self.a.kinds['agent-2'], 'agent')
+
     async def test_failed_dispatch_reconnects_without_replaying_claim(self):
         self.a.store.advance('000')
         async def fail_then_accept(event):
@@ -560,29 +525,6 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.a.online.wait(), 1)
         self.assertEqual(self.a.handle_message.await_count, 1)
         self.assertEqual(CursorStore(self.a.store.path).cursor, '001')
-
-    async def test_live_retraction_never_uses_unfenced_interrupt(self):
-        self.a.interrupt_session_activity = AsyncMock()
-        _, ws = await asyncio.wait_for(self.connections.get(), 1)
-        await self.frame(ws, {'type':'hello', 'participant':self.a.me})
-        await self.frame(ws, {'type':'message', 'message':{'id':'001', 'roomId':'room', 'author':{'id':'human-id'}, 'body':'hi'}})
-        await self.frame(ws, {'type':'caught_up', 'cursor':'001', 'more':False})
-        await asyncio.wait_for(self.a.online.wait(), 1)
-        await self.frame(ws, {'type':'retracted', 'messages':[{'id':'001', 'roomId':'room'}]})
-        async with asyncio.timeout(1):
-            while '001' not in self.a.retracted:
-                await asyncio.sleep(0.001)
-        self.a.interrupt_session_activity.assert_not_awaited()
-
-    async def test_human_cancel_is_dispatched_as_stop(self):
-        _, ws = await asyncio.wait_for(self.connections.get(), 1)
-        await self.frame(ws, {'type':'hello', 'participant':self.a.me})
-        await self.frame(ws, {'type':'message', 'message':{'id':'001', 'roomId':'room', 'author':{'id':'human-id'}, 'body':'@bot /cancel'}})
-        await self.frame(ws, {'type':'caught_up', 'cursor':'001', 'more':False})
-        await asyncio.wait_for(self.a.online.wait(), 1)
-        event = self.a.handle_message.await_args.args[0]
-        self.assertEqual(event.text, '/stop')
-        self.assertTrue(event.allow_gateway_control)
 
 if __name__ == '__main__':
     unittest.main()

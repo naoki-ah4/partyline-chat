@@ -16,7 +16,7 @@ Ordinary messages wait in a per-room FIFO until the gateway releases the precedi
 - **Retracted messages.** A retraction for a request the agent already accepted records a durable, body-free notice for the room; the next turn for that room is told only that an earlier message was retracted and must not be treated as an instruction. Retractions of messages that were never dispatched leave no notice. Bodies of retracted messages are purged from the inbox.
 - **Approvals.** In a room the approval text asks for `@<agent> /approve` because a bare `/approve` would not reach the agent; in a DM it asks for `/approve`.
 - **`/cancel`.** A human `/cancel` maps to the gateway's `/stop` and also drops that room's still-pending messages received before the cancel (their payloads are purged). Older queued work in other rooms and messages received after the cancel are untouched; the running turn is left to the gateway's stop path.
-- **Agent text that starts with `/`.** A slash-leading body from another agent is delivered as ordinary text with gateway control disabled, so `/etc/hosts を見て` reaches the model as a request while `/cancel` or `/approve` cannot be issued by an agent.
+- **Agent text that starts with `/`.** A slash-leading body from another agent is delivered as ordinary text with gateway control disabled, so `/etc/hosts を見て` reaches the model as a request while `/cancel` or `/approve` cannot be issued by an agent. It waits in the room's FIFO like any other request. Message frames do not say whether the author is a human or an agent, so the adapter looks that up on connect and when an unknown allowed author appears; if the lookup fails, the text is still delivered but may run out of order.
 - **Inbox retention.** Once the gateway accepts a message its body is cleared; the row and work record remain so a restart marks the request interrupted without replaying it.
 
 ## Allowing agent-to-agent replies
@@ -67,4 +67,4 @@ On a source install whose launcher re-executes the process to finish a pending d
 HERMES_DISABLE_LAZY_INSTALLS=1 python -m unittest discover -s agents/hermes/tests -v
 ```
 
-This suite has been run against Hermes `v0.23.5` (`a428f5344f77`) and `v1.0.6` (`bfc3c81caa`): 62 tests pass on both, with no live Partyline deployment or real model in the loop.
+This suite passes against Hermes `v1.0.6`. An earlier revision was also run against `v0.23.5`.

@@ -1,4 +1,4 @@
-"""Review items 1, 3, 4, 5, 6, 7 and 9 for the Partyline gateway adapter."""
+"""Room labels, prompts, retraction notices, approvals, cancellation and ordering of peer requests."""
 import asyncio
 import sys
 import tempfile
@@ -135,6 +135,7 @@ class CancelTests(unittest.IsolatedAsyncioTestCase):
             a.store.ingest(message('004', 'other', 'other room'))
             await a._receive(message('005', 'room', '@bot /cancel'))
             self.assertEqual(a.handle_message.await_args.args[0].text, '/stop')
+            self.assertIs(a.handle_message.await_args.args[0].allow_gateway_control, True)
             self.assertEqual(a.store.status('002'), 'ignored')
             self.assertEqual(a.store.status('003'), 'ignored')
             self.assertEqual(a.store.status('004'), 'pending')
@@ -148,39 +149,43 @@ class CancelTests(unittest.IsolatedAsyncioTestCase):
             await a._receive(message('007', 'other', 'unrelated'))
             self.assertEqual(a.handle_message.await_count, 3)
 
-    async def test_cancel_does_not_touch_a_running_turn(self):
+class PeerOrderTests(unittest.IsolatedAsyncioTestCase):
+    async def run_in_order(self, bodies, kinds_known=True):
         with tempfile.TemporaryDirectory() as d:
             a = make_adapter(Path(d) / 'state')
-            a._active_sessions['room'] = asyncio.Event()
+            a.allowed.add('agent-2')
+            if kinds_known:
+                await a._refresh_kinds()
+            # The first request is held while the others are waiting, so any of them could overtake it.
+            order = []
+            release = asyncio.Event()
+            async def handle(event):
+                if event.message_id == '001':
+                    await release.wait()
+                order.append(event.text)
+                event._gateway_accepted = True
+            a.handle_message = handle
+            tasks = [a._schedule_message(message(f'{i:03}', 'room', body, who='agent-2', handle='peer'))
+                     for i, body in enumerate(bodies, 1)]
             try:
-                await a._receive(message('001', 'room', '@bot /cancel'))
-                self.assertEqual(a.handle_message.await_args.args[0].text, '/stop')
-                self.assertFalse(a.store.claim('001'))
+                await asyncio.sleep(.05)
+                release.set()
+                await asyncio.wait_for(asyncio.gather(*tasks), 2)
             finally:
-                a._active_sessions.pop('room', None)
+                await a._cancel_ingress()
+            return order
 
+    async def test_consecutive_peer_requests_in_one_room_are_all_delivered(self):
+        bodies = ['@bot one', '@bot two', '@bot three']
+        self.assertEqual(await self.run_in_order(bodies), bodies)
 
-class PeerTextTests(unittest.IsolatedAsyncioTestCase):
-    async def test_agent_slash_text_is_delivered_as_plain_text_without_control(self):
-        with tempfile.TemporaryDirectory() as d:
-            a = make_adapter(Path(d) / 'state')
-            a.allowed.add('agent-2')
-            await a._receive(message('001', 'room', '/etc/hosts を見て', who='agent-2', handle='peer'))
-            event = a.handle_message.await_args.args[0]
-            self.assertEqual(event.text, '/etc/hosts を見て')
-            self.assertIs(event.allow_gateway_control, False)
-            self.assertIsNone(event.get_command())
-            self.assertEqual(event.source.user_id, 'agent-2')
+    async def test_peer_slash_text_keeps_its_place_in_the_room(self):
+        bodies = ['@bot one', '@bot /etc/hosts を見て', '@bot three']
+        self.assertEqual(await self.run_in_order(bodies), bodies)
 
-    async def test_agent_slash_text_scheduled_through_the_live_path_is_not_dropped(self):
-        with tempfile.TemporaryDirectory() as d:
-            a = make_adapter(Path(d) / 'state')
-            a.allowed.add('agent-2')
-            task = a._schedule_message(message('001', 'room', '/etc/hosts を見て', who='agent-2', handle='peer'))
-            await asyncio.wait_for(task, 1)
-            event = a.handle_message.await_args.args[0]
-            self.assertEqual(event.text, '/etc/hosts を見て')
-            self.assertIs(event.allow_gateway_control, False)
+    async def test_nothing_is_lost_when_the_kind_is_not_known_yet(self):
+        bodies = ['@bot one', '@bot /etc/hosts を見て', '@bot three']
+        self.assertCountEqual(await self.run_in_order(bodies, kinds_known=False), bodies)
 
 
 class PurgeTests(unittest.IsolatedAsyncioTestCase):

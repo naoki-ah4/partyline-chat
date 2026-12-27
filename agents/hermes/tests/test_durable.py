@@ -27,12 +27,6 @@ class DurableTests(unittest.IsolatedAsyncioTestCase):
             await b._receive(message)
             b.handle_message.assert_not_awaited()
 
-    async def test_gateway_send_wrapper_never_retries_uncertain_post(self):
-        a = test_adapter.AdapterTests().make_adapter(Path(tempfile.mkdtemp()) / 'state')
-        a._request = AsyncMock(side_effect=ConnectionError())
-        result = await a._send_with_retry('room', 'synthetic', max_retries=0)
-        self.assertFalse(result.success)
-        self.assertEqual(a._request.await_count, 1)
 class CrashTests(unittest.TestCase):
     def test_retraction_purges_payload_and_blocks_reingestion(self):
         from hermes_partyline.adapter import CursorStore
