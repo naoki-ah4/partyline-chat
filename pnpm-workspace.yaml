@@ -1,3 +1,8 @@
+packages:
+  - agents/*
 allowBuilds:
   esbuild: true
   workerd: true
+# Claude Agent SDK に付いてくる Claude Code 本体(約170MB)。インストール済みの `claude` を使うので要らない。
+ignoredOptionalDependencies:
+  - "@anthropic-ai/claude-agent-sdk-*"

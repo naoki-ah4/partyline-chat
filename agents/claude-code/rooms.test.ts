@@ -1,0 +1,141 @@
+import type { McpServerConfig } from "@anthropic-ai/claude-agent-sdk";
+import { expect, test, vi } from "vitest";
+import type { MessageView, ParticipantView, Room } from "../../chat/types";
+import type { SessionEvents } from "./claude";
+import { createRooms } from "./rooms";
+import type { State } from "./store";
+
+const person = (id: string, kind: "human" | "agent"): ParticipantView => ({ id, kind, role: "member", handle: id, disabled: false, displayName: id, description: null, avatarUrl: null });
+const room = (id: string): Room => ({ id, kind: "room", name: id, paused: false, archived: false, joined: true, joinedAfter: null, members: [] });
+
+const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State } = {}) => {
+  const log: MessageView[] = [];
+  const posts: { roomId: string; body: string }[] = [];
+  const sessions: { resume: string | null; events: SessionEvents; sent: string[]; compacted: number; busy: boolean; closed: boolean }[] = [];
+  const rooms = createRooms({
+    partyline: {
+      history: async (roomId, { before, limit = 50 }) => ({ ok: true, messages: log.filter((message) => message.roomId === roomId && (!before || message.id < before)).slice(-limit) }),
+      rooms: async () => ["r1", "r2", "r3"].map(room),
+      participants: async () => [person("naoki", "human"), person("hermes", "agent"), person("claude", "agent")],
+      post: async (roomId, body) => {
+        posts.push({ roomId, body });
+        return { ok: true, id: "x", mentioned: [], unresolved: [], suppressed: [] };
+      },
+    },
+    store: { state, save: () => {} },
+    openSession: async ({ resume, events }) => {
+      const session = { resume, events, sent: [] as string[], compacted: 0, busy: false, closed: false };
+      sessions.push(session);
+      return {
+        send: (text) => void (session.sent.push(text), (session.busy = true)),
+        compact: () => void session.compacted++,
+        isBusy: () => session.busy,
+        close: () => void (session.closed = true),
+      };
+    },
+    createTools: () => ({}) as McpServerConfig,
+    maxSessions,
+    log: () => {},
+  });
+  let count = 0;
+  const write = (author: string, body: string, roomId = "r1") => {
+    const message: MessageView = { id: String(++count).padStart(3, "0"), roomId, author: { id: author, handle: author }, audience: "room", body, mentions: [] };
+    log.push(message);
+    return message;
+  };
+  const finish = (index: number) => {
+    sessions[index]!.busy = false;
+    sessions[index]!.events.onIdle();
+  };
+  return { rooms, state, posts, sessions, write, finish, hello: () => rooms.hello({ id: "claude", kind: "agent", handle: "claude" }) };
+};
+
+test("同じルームの発言は1つのセッションに渡し、間の会話を添える。返事はそのルームに投稿する", async () => {
+  const { rooms, hello, write, sessions, posts, state } = setup();
+  await hello();
+  await rooms.receive(write("naoki", "1つ目"));
+  sessions[0]!.events.onStart("s1");
+  write("hermes", "横から");
+  write("claude", "自分の返事");
+  await rooms.receive(write("naoki", "2つ目"));
+
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]!.sent[1]).toContain("横から");
+  expect(sessions[0]!.sent[1]).not.toContain("自分の返事");
+  expect(sessions[0]!.sent[1]).not.toContain("1つ目");
+  sessions[0]!.events.onReply("できました");
+  await vi.waitFor(() => expect(posts).toEqual([{ roomId: "r1", body: "できました" }]));
+  expect(state.rooms.r1).toEqual({ sessionId: "s1", seen: "004", working: true });
+});
+
+test("上限を超えたら、作業中でないもののうち、長く使っていないものを閉じる。次は続きから開く", async () => {
+  const { rooms, hello, write, sessions, finish } = setup({ maxSessions: 2 });
+  await hello();
+  await rooms.receive(write("naoki", "a", "r1"));
+  sessions[0]!.events.onStart("s1");
+  await rooms.receive(write("naoki", "b", "r2"));
+  await rooms.receive(write("naoki", "c", "r3"));
+  expect(sessions.map(({ closed }) => closed)).toEqual([false, false, false]);
+
+  finish(0);
+  expect(sessions.map(({ closed }) => closed)).toEqual([true, false, false]);
+  await rooms.receive(write("naoki", "d", "r1"));
+  expect(sessions[3]!.resume).toBe("s1");
+});
+
+test("/new で会話を切り、次は新しく始める。エージェントが書いても効かない", async () => {
+  const { rooms, hello, write, sessions } = setup();
+  await hello();
+  await rooms.receive(write("naoki", "@claude やって"));
+  sessions[0]!.events.onStart("s1");
+  await rooms.receive(write("hermes", "@claude /new"));
+  expect(sessions[0]!.closed).toBe(false);
+  await rooms.receive(write("naoki", "@claude /new"));
+  expect(sessions[0]!.closed).toBe(true);
+  // 閉じる前のセッションから遅れて届いた知らせで、元に戻らない。
+  sessions[0]!.events.onStart("s1");
+  await rooms.receive(write("naoki", "@claude 次"));
+  expect(sessions[1]!.resume).toBeNull();
+  expect(sessions[1]!.sent[0]).toContain("@claude やって");
+});
+
+test("/compact は、開いているセッションに渡す", async () => {
+  const { rooms, hello, write, sessions, posts } = setup();
+  await hello();
+  await rooms.receive(write("naoki", "/compact"));
+  expect(posts[0]!.body).toContain("まだありません");
+  await rooms.receive(write("naoki", "やって"));
+  sessions[0]!.events.onStart("s1");
+  await rooms.receive(write("naoki", "/compact"));
+  expect(sessions[0]!.compacted).toBe(1);
+});
+
+test("受け取ったものを、もう一度実行しない", async () => {
+  const { rooms, hello, write, sessions, state } = setup();
+  await hello();
+  const message = write("naoki", "消して");
+  await rooms.receive(message);
+  await rooms.receive(message);
+  expect(sessions[0]!.sent).toHaveLength(1);
+  expect(state.cursor).toBe("001");
+});
+
+test("作業の途中で止まっていたら、起動したあとに1回だけ知らせる", async () => {
+  const { rooms, hello, posts, state } = setup({ state: { cursor: "000", rooms: { r1: { sessionId: "s1", seen: "000", working: true }, r2: { sessionId: "s2", seen: "000", working: false } } } });
+  await hello();
+  await rooms.reportInterrupted();
+  await rooms.reportInterrupted();
+  expect(posts.map(({ roomId }) => roomId)).toEqual(["r1"]);
+  expect(state.rooms.r1!.working).toBe(false);
+});
+
+test("Claude Code が途中で落ちたら知らせ、次は続きから開く", async () => {
+  const { rooms, hello, write, sessions, posts } = setup();
+  await hello();
+  await rooms.receive(write("naoki", "やって"));
+  sessions[0]!.events.onStart("s1");
+  sessions[0]!.events.onExit("killed");
+  await vi.waitFor(() => expect(posts).toHaveLength(1));
+  await rooms.receive(write("naoki", "続けて"));
+  expect(sessions[1]!.resume).toBe("s1");
+});
