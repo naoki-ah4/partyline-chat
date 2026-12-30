@@ -9,6 +9,10 @@
   max-width: 480px;
 }
 
+.page > * + * {
+  margin-top: 40px;
+}
+
 .note {
   margin-top: 8px;
   font-size: 13px;

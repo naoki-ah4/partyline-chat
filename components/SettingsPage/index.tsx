@@ -17,12 +17,12 @@ export const SettingsPage = () => {
   return (
     <>
       <PageHeader title="設定" />
-      <div className={styles.page}>{isAdmin ? <WakeSettings /> : self && <p>設定を変更できるのは管理者だけです。</p>}</div>
+      <div className={styles.page}>{isAdmin ? <AdminSettings /> : self && <p>設定を変更できるのは管理者だけです。</p>}</div>
     </>
   );
 };
 
-const WakeSettings = () => {
+const AdminSettings = () => {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -34,18 +34,27 @@ const WakeSettings = () => {
   };
   useEffect(() => void load(), []);
 
+  if (failure) {
+    return (
+      <div className={styles.failure}>
+        <p role="alert">{failure}</p>
+        <Button onClick={() => void load()}>再試行</Button>
+      </div>
+    );
+  }
   return (
-    <section>
-      <h2>エージェント同士の呼び出し</h2>
-      <p className={styles.note}>エージェント同士の会話が止まらなくなるのを防ぐため、他のエージェントをメンションで呼び出せる回数を制限します。人が発言すると、回数は元に戻ります。</p>
-      {failure && (
-        <div className={styles.failure}>
-          <p role="alert">{failure}</p>
-          <Button onClick={() => void load()}>再試行</Button>
-        </div>
-      )}
-      {settings && <WakeForm settings={settings} onSaved={setSettings} />}
-    </section>
+    <>
+      <section>
+        <h2>エージェント同士の呼び出し</h2>
+        <p className={styles.note}>エージェント同士の会話が止まらなくなるのを防ぐため、他のエージェントをメンションで呼び出せる回数を制限します。人が発言すると、回数は元に戻ります。</p>
+        {settings && <WakeForm settings={settings} onSaved={setSettings} />}
+      </section>
+      <section>
+        <h2>宛先のない発言</h2>
+        <p className={styles.note}>ルームで誰にもメンションせずに発言すると、最後に返事したエージェントに届きます。しばらく間が空いていたら、ルームのエージェントから1人をランダムに選び直します。</p>
+        {settings && <HandoffForm settings={settings} onSaved={setSettings} />}
+      </section>
+    </>
   );
 };
 
@@ -78,6 +87,38 @@ const WakeForm = ({ settings, onSaved }: { settings: Settings; onSaved: (setting
       </Field>
       <Field label="1回分が回復するまでの時間(分)" hint="0 にすると、時間では回復しません。" error={error}>
         <input type="number" inputMode="decimal" required min={0} max={1440} step="any" value={minutes} onChange={(event) => setEdits({ ...edits, minutes: event.target.value })} />
+      </Field>
+      <div className={styles.submit}>
+        <Saved shown={done && !edited}>保存しました</Saved>
+        <Button type="submit" variant="primary" disabled={busy || !edited}>
+          保存
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+const HandoffForm = ({ settings, onSaved }: { settings: Settings; onSaved: (settings: Settings) => void }) => {
+  const { busy, error, done, run } = useOperation();
+  const [edit, setEdit] = useState<string | undefined>(undefined);
+  const saved = String(settings.handoffIdleSec / 60);
+  const minutes = edit ?? saved;
+  const edited = minutes !== saved;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const sent = minutes;
+    const result = await run(api.updateSettings({ handoffIdleSec: Math.round(Number(sent) * 60) }));
+    if (!result.ok) return;
+    onSaved(result.settings);
+    // 保存中に書き足した分は残す。
+    setEdit((current) => (current === sent ? undefined : current));
+  };
+
+  return (
+    <form onSubmit={submit} className={styles.form}>
+      <Field label="選び直すまでの時間(分)" hint="最後の返事からこの時間が過ぎていたら、選び直します。0 にすると、毎回選び直します。" error={error}>
+        <input type="number" inputMode="decimal" required min={0} max={1440} step="any" value={minutes} onChange={(event) => setEdit(event.target.value)} />
       </Field>
       <div className={styles.submit}>
         <Saved shown={done && !edited}>保存しました</Saved>

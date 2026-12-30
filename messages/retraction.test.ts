@@ -29,7 +29,7 @@ test("取り消すと、本文とメンションが消え、履歴にも出な�
 
   expect(await bodies()).toEqual(["前"]);
   expect(await sql("SELECT body FROM messages WHERE id = ?", id)).toEqual([{ body: "" }]);
-  expect(await sql("SELECT * FROM mentions")).toEqual([]);
+  expect(await sql("SELECT * FROM mentions WHERE message_id = ?", id)).toEqual([]);
   for (const connection of connections) expect(await connection.next()).toEqual({ type: "retracted", messages: [{ id, roomId }] });
 });
 

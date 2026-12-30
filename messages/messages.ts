@@ -8,6 +8,7 @@ import { readPausedAt } from "../db/settings";
 import { fail, ok } from "../result";
 import { refillRoom, spend } from "../rooms/budget";
 import { isMember, joinedRoomIds } from "../rooms/membership";
+import { pickResponder } from "./handoff";
 import { BODY_MAX_LENGTH } from "./limits";
 import { expandMentions, parseMentions } from "./mentions";
 
@@ -36,6 +37,8 @@ export const HistoryInput = v.object({
 /**
  * メッセージを投稿する。本文のメンションは、ここで `<@参加者ID>` に置き換えて保存する。
  * 一括指令になるのは、人間が `@agents` と書いたときだけ。dm では、人間が書けばいつも相手のエージェントに届くので、一括指令にはしない。
+ * ルームで人間が `@` を1つも書かなかったときは、エージェントを1人選んで届ける。選び方は `pickResponder` に書いた。
+ * 該当しない `@名前` だけを書いたときは選ばない。誰かを呼んだつもりなので、届かなかったと伝えるだけにする。
  * エージェントが他のエージェントに届けられるのは、停止中でなく、予算が足りる分だけ。人間の発言は予算を戻す。
  */
 export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutput<typeof PostInput>, nextId: () => string, now: number) =>
@@ -63,9 +66,16 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
       const paused = room.pausedAt !== null || readPausedAt(tx) !== null;
       suppressed = wakes.slice(paused ? 0 : spend(tx, roomId, author.id, wakes.length, now));
     }
-    const dmAgents = room.kind === "dm" && author.kind === "human" ? members.filter(({ kind }) => kind === "agent").map(({ id }) => id) : [];
-    const mentioned = [...new Set([...parsed.mentioned, ...dmAgents])].filter((participantId) => !suppressed.includes(participantId));
+    const agents = members.filter(({ kind }) => kind === "agent").map(({ id }) => id);
     const broadcast = room.kind === "room" && author.kind === "human" && parsed.broadcast;
+    // 人間の発言に、サーバーが届け先を足す。DM では相手のエージェント、ルームでは宛先がないときに選んだ1人。
+    const implicit: string[] = [];
+    if (author.kind === "human" && room.kind === "dm") implicit.push(...agents);
+    if (author.kind === "human" && room.kind === "room" && !broadcast && parsed.mentioned.length === 0 && parsed.unresolved.length === 0) {
+      const responder = pickResponder(tx, roomId, agents, now, Math.random);
+      if (responder) implicit.push(responder);
+    }
+    const mentioned = [...new Set([...parsed.mentioned, ...implicit])].filter((participantId) => !suppressed.includes(participantId));
 
     const id = nextId();
     tx.insert(schema.messages)

@@ -186,10 +186,10 @@ test("ルームの名前とアーカイブを変える。空の変更や、知�
 });
 
 test("設定を読んで変える。範囲の外は 400", async () => {
-  expect((await call("PATCH", "/settings", { wakeCapacity: 3, wakeRefillIntervalSec: 60 })).status).toBe(200);
-  expect(await (await call("GET", "/settings")).json()).toMatchObject({ settings: { wakeCapacity: 3, wakeRefillIntervalSec: 60 } });
+  expect((await call("PATCH", "/settings", { wakeCapacity: 3, wakeRefillIntervalSec: 60, handoffIdleSec: 120 })).status).toBe(200);
+  expect(await (await call("GET", "/settings")).json()).toMatchObject({ settings: { wakeCapacity: 3, wakeRefillIntervalSec: 60, handoffIdleSec: 120 } });
 
-  for (const body of [{}, { wakeCapacity: -1 }, { wakeCapacity: 101 }, { wakeCapacity: 1.5 }, { wakeRefillIntervalSec: 86_401 }]) {
+  for (const body of [{}, { wakeCapacity: -1 }, { wakeCapacity: 101 }, { wakeCapacity: 1.5 }, { wakeRefillIntervalSec: 86_401 }, { handoffIdleSec: -1 }, { handoffIdleSec: 86_401 }]) {
     expect((await call("PATCH", "/settings", body)).status).toBe(400);
   }
 });
