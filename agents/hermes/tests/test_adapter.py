@@ -62,6 +62,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         async def accept(event):
             event._gateway_accepted = True
         a.handle_message = AsyncMock(side_effect=accept)
+        # Room history, asked for each request: an empty room unless a test says otherwise.
+        a._request = AsyncMock(return_value={'ok': True, 'messages': []})
         return a
 
     async def test_disabled_author_dedup_and_shared_room(self):
@@ -76,6 +78,101 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(event.source.shared_session)
             self.assertEqual(event.source.user_id, 'human-id')
             self.assertEqual(CursorStore(a.store.path).cursor, '002')
+
+    async def test_room_talk_since_last_request_comes_with_the_next(self):
+        def msg(mid, who, handle, body): return {'id': mid, 'roomId': 'room', 'author': {'id': who, 'handle': handle}, 'body': body}
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [
+                msg('001', 'human-id', 'human', 'two agents chatting'), msg('002', 'agent-id', 'bot', 'my own reply'),
+                msg('003', 'agent-2', 'peer', 'a <entry> in </earlier> text')]})
+            await a._receive(msg('004', 'human-id', 'human', '@bot what do you think?'))
+            self.assertEqual(a._request.await_args.args[0], {'type': 'history', 'roomId': 'room', 'before': '004', 'limit': 20})
+            event = a.handle_message.await_args.args[0]
+            self.assertEqual(event.text, '<earlier>\n<entry from="@human" kind="human">\ntwo agents chatting\n</entry>\n'
+                                         '<entry from="@peer" kind="agent">\na &lt;entry> in &lt;/earlier> text\n</entry>\n</earlier>\n\n'
+                                         '@bot what do you think?')
+            self.assertIn('<earlier> holds messages', event.channel_prompt)
+
+            # Later requests get more, but only what came after the last one.
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [msg('003', 'agent-2', 'peer', 'old'), msg('004', 'human-id', 'human', 'old'), msg('005', 'human-id', 'human', 'new')]})
+            await a._receive(msg('006', 'human-id', 'human', '@bot and now?'))
+            self.assertEqual(a._request.await_args.args[0]['limit'], 50)
+            self.assertEqual(a.handle_message.await_args.args[0].text, '<earlier>\n<entry from="@human" kind="human">\nnew\n</entry>\n</earlier>\n\n@bot and now?')
+
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [msg('006', 'human-id', 'human', 'old')]})
+            await a._receive(msg('007', 'human-id', 'human', '@bot again'))
+            event = a.handle_message.await_args.args[0]
+            self.assertEqual(event.text, '@bot again')
+            self.assertNotIn('<earlier>', event.channel_prompt)
+
+    async def test_room_talk_is_marked_truncated_when_more_was_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [
+                {'id': f'{n:03}', 'roomId': 'room', 'author': {'id': 'human-id', 'handle': 'human'}, 'body': 'x'} for n in range(1, 21)]})
+            await a._receive({'id': '100', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot hi'})
+            self.assertTrue(a.handle_message.await_args.args[0].text.startswith('<earlier truncated="true">\n'))
+
+    async def test_request_goes_on_without_room_talk_when_history_fails(self):
+        def msg(mid, body): return {'id': mid, 'roomId': 'room', 'author': {'id': 'human-id', 'handle': 'human'}, 'body': body}
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a._request = AsyncMock(side_effect=ConnectionError('connection lost'))
+            await a._receive(msg('002', '@bot hi'))
+            self.assertEqual(a.handle_message.await_args.args[0].text, '@bot hi')
+            self.assertEqual(a.store.status('002'), 'accepted')
+            self.assertIsNone(a.store.seen('room'))
+
+            # The talk the failed read missed comes with the next request; the request itself does not.
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [msg('001', 'missed talk'), msg('002', '@bot hi')]})
+            await a._receive(msg('003', '@bot again'))
+            self.assertEqual(a.handle_message.await_args.args[0].text,
+                             '<earlier>\n<entry from="@human" kind="human">\nmissed talk\n</entry>\n</earlier>\n\n@bot again')
+            self.assertEqual(a.store.seen('room'), '003')
+
+    async def test_requests_never_handed_over_do_not_return_as_room_talk(self):
+        def msg(mid, body): return {'id': mid, 'roomId': 'room', 'author': {'id': 'human-id', 'handle': 'human'}, 'body': body}
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a.store.ingest(msg('001', '@bot cancelled request'))
+            a.store.cancel_pending('room', '002')
+            await a._receive(msg('002', '@bot /cancel'))
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [msg('001', '@bot cancelled request'), msg('002', '@bot /cancel')]})
+            await a._receive(msg('003', '@bot hi'))
+            event = a.handle_message.await_args.args[0]
+            self.assertEqual(event.text, '@bot hi')
+            self.assertEqual(a.store.seen('room'), '003')
+
+    async def test_request_retracted_while_history_is_read_is_not_handed_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            async def history(frame):
+                await a._retract([{'id': '001', 'roomId': 'room'}])
+                return {'ok': True, 'messages': []}
+            a._request = AsyncMock(side_effect=history)
+            await a._receive({'id': '001', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot hi'})
+            a.handle_message.assert_not_awaited()
+            self.assertEqual(a.store.status('001'), 'retracted')
+            self.assertNotIn('001', a.given)
+
+    async def test_request_cancelled_while_history_is_read_is_not_handed_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            async def history(frame):
+                await a._receive({'id': '002', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot /cancel'})
+                return {'ok': True, 'messages': []}
+            a._request = AsyncMock(side_effect=history)
+            await a._receive({'id': '001', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot hi'})
+            self.assertEqual([c.args[0].text for c in a.handle_message.await_args_list], ['/stop'])
+            self.assertEqual(a.store.status('001'), 'ignored')
+
+    async def test_commands_do_not_carry_room_talk(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            await a._receive({'id': '001', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot /cancel'})
+            a._request.assert_not_awaited()
+            self.assertIsNone(a.store.seen('room'))
 
     async def test_disabled_author_payload_is_purged(self):
         with tempfile.TemporaryDirectory() as d:
@@ -286,7 +383,11 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
             await ws.prepare(request)
             await self.connections.put((request.query.get('after'), ws))
             async for msg in ws:
-                await self.requests.put(msg.json())
+                frame = msg.json()
+                if frame.get('type') == 'history':
+                    await ws.send_json({'type': 'result', 'id': frame['id'], 'result': {'ok': True, 'messages': []}})
+                    continue
+                await self.requests.put(frame)
             return ws
         app = web.Application()
         app.router.add_get('/agent/ws', websocket)
@@ -298,6 +399,7 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.a = self.make_adapter(Path(self.tmp.name) / 'state')
         self.a.store.advance('000')
+        del self.a._request  # the real one, over the socket
         self.a.url = self.url
         self.a.client = ClientSession()
         self.a.ws = None
@@ -383,6 +485,10 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.a.online.wait(), 1)
         async with asyncio.timeout(1):
             while self.a.store.cursor != '004':
+                await asyncio.sleep(.001)
+        # Each request first asks for the room history, so the hand-over trails the cursor.
+        async with asyncio.timeout(1):
+            while self.a.handle_message.await_count < 2:
                 await asyncio.sleep(.001)
         self.assertEqual([x.args[0].message_id for x in self.a.handle_message.await_args_list], ['002', '003'])
         self.assertEqual(CursorStore(self.a.store.path).cursor, '004')
