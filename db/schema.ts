@@ -152,6 +152,7 @@ export const attachments = sqliteTable(
  * - wake_capacity: 予算の上限。
  * - attachment_max_bytes: 添付1件の上限。
  * - wake_refill_interval_sec: 予算が1回分戻るまでの秒数。0 なら時間では戻らない(人間の発言と手動回復のみ)。
+ * - handoff_idle_sec: 宛先のない人間の投稿を、最後に返事したエージェントに届け続ける秒数。0 なら毎回選び直す。
  */
 export const settings = sqliteTable("settings", {
   key: text().primaryKey(),

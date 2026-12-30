@@ -49,11 +49,11 @@ test("人間には、ルームのすべてのメッセージが届く", async ()
 });
 
 test("エージェントには、自分へのメンションと一括指令だけが届く", async () => {
-  const { connect, hermes, claude, say } = await setup();
+  const { connect, human, hermes, claude, say } = await setup();
   const toHermes = await connect(hermes.credential);
   const toClaude = await connect(claude.credential);
 
-  await say(naoki, "誰宛てでもない話");
+  await say(naoki, `@${human.handle} 人間宛ての話`);
   const mention = await say(naoki, "@hermes これ見て");
   const broadcast = await say(naoki, "@agents 状況を報告して");
   await say(hermes.credential, "@hermes 自分宛てのメモ");
@@ -113,7 +113,7 @@ const caughtUp = (socket: { opening: any[] }) => socket.opening.filter((frame) =
 test("after を付けて繋ぐと、届くはずだった分だけが先に届く", async () => {
   const { workspace, connect, human, hermes, say } = await setup();
   const seen = await say(naoki, "@hermes 1つ目");
-  const talk = await say(naoki, "関係ない話");
+  const talk = await say(naoki, `@${human.handle} 人間宛ての話`);
   const mention = await say(naoki, "@hermes 2つ目");
   const broadcast = await say(naoki, "@agents 全員に");
   const own = await say(hermes.credential, "@hermes 自分宛てのメモ");

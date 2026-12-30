@@ -8,10 +8,11 @@ test("設定がなければ既定値を返し、渡した項目だけを変え�
   const { workspace } = createWorkspace();
   await workspace.whoami(admin);
 
-  expect(await workspace.getSettings(admin)).toEqual({ ok: true, settings: { wakeCapacity: 5, wakeRefillIntervalSec: 600 } });
-  expect(await workspace.updateSettings(admin, { wakeCapacity: 2 })).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 600 } });
-  expect(await workspace.updateSettings(admin, { wakeRefillIntervalSec: 0 })).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 0 } });
-  expect(await workspace.getSettings(admin)).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 0 } });
+  expect(await workspace.getSettings(admin)).toEqual({ ok: true, settings: { wakeCapacity: 5, wakeRefillIntervalSec: 600, handoffIdleSec: 1800 } });
+  expect(await workspace.updateSettings(admin, { wakeCapacity: 2 })).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 600, handoffIdleSec: 1800 } });
+  expect(await workspace.updateSettings(admin, { wakeRefillIntervalSec: 0 })).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 0, handoffIdleSec: 1800 } });
+  expect(await workspace.updateSettings(admin, { handoffIdleSec: 60 })).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 0, handoffIdleSec: 60 } });
+  expect(await workspace.getSettings(admin)).toEqual({ ok: true, settings: { wakeCapacity: 2, wakeRefillIntervalSec: 0, handoffIdleSec: 60 } });
 });
 
 test("admin でなければ、見ることも変えることもできない", async () => {
