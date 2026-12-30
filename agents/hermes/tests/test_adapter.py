@@ -193,6 +193,17 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await a.send_typing('one'); await a.send_typing('two'); await a.stop_typing('one')
         self.assertEqual(a._request.await_args.args[0], {'type':'working', 'roomIds':['two']})
 
+    async def test_skill_review_notice_is_not_posted(self):
+        a = object.__new__(PartylineAdapter)
+        a._request = AsyncMock(return_value={'ok': True, 'id': 'm1'})
+        for notice in ("💾 Self-improvement review: Skill 'hermes-agent' patched", "💾 Skill 'hermes-agent' patched."):
+            self.assertTrue((await a.send('room', notice)).success)
+        a._request.assert_not_awaited()
+        for text in ('⚠️ Provider fallback: using another model.', '途中に 💾 Self-improvement review: と書いた返事'):
+            await a.send('room', text)
+        self.assertEqual([c.args[0]['body'] for c in a._request.await_args_list],
+                         ['⚠️ Provider fallback: using another model.', '途中に 💾 Self-improvement review: と書いた返事'])
+
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from gateway.config import PlatformConfig, Platform

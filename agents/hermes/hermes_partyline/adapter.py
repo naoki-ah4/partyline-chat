@@ -8,6 +8,7 @@ import sqlite3
 import fcntl
 import os
 import ipaddress
+import re
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -21,6 +22,13 @@ from hermes_cli.config import get_hermes_home
 
 log = logging.getLogger(__name__)
 MAX_BODY = 20000  # JavaScript UTF-16 code units
+# Hermes marks its status sends as non-conversational only for Discord, so they are recognized by their text.
+# Only the skill-review summary is dropped; other notices (a model fallback, a plugin update needing review)
+# matter to the room.
+UNPOSTED_NOTICES = (
+    re.compile(r'^\s*💾\s*Self-improvement review:\s+\S[\s\S]*$', re.IGNORECASE),
+    re.compile(r'^\s*💾\s+Skill\s+[\'"].+?[\'"]\s+(?:created|updated|improved|patched)\.?\s*$', re.IGNORECASE),
+)
 
 
 class CursorStore:
@@ -867,6 +875,9 @@ class PartylineAdapter(BasePlatformAdapter):
         return not result.success
 
     async def send(self, chat_id, content, reply_to=None, metadata=None):
+        if any(pattern.match(content or '') for pattern in UNPOSTED_NOTICES):
+            log.info('Partyline: Hermes skill-review notice not posted')
+            return SendResult(success=True)
         last_id = None
         try:
             for body in chunks(content):
