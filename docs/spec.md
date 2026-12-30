@@ -246,16 +246,24 @@ OAuth しか受け付けない MCP クライアントには対応しない。
 
 流れ:
 
-1. アップロードする。Worker が R2 に保存し、Durable Object に情報を記録して、添付の ID を返す。
-2. 投稿するときに添付の ID を渡して、メッセージに紐づける。
-3. 取得するときは、Worker がそのメッセージのルームのメンバーかを確かめてから、R2 の中身を返す。
+1. アップロードする。本文にファイルの中身をそのまま入れ、名前はクエリの `name`、種類は `Content-Type` で渡す。`Content-Length` は必須。Durable Object が情報を記録して添付の ID を発行し、Worker がその ID をキーにして R2 に置く。置けなければ記録を消す。
+2. 投稿するときに、添付の ID を `attachmentIds` で渡して、メッセージに紐づける。自分が上げて、まだどの投稿にも紐づいていないものだけ。1件の投稿につき10個まで。添付があれば、本文は空でもよい。
+3. 取得するときは、Durable Object が、そのメッセージのルームのメンバーかを確かめる。通れば、Worker が R2 の中身を返す。
 
 決まり:
 
-- 画像など安全と分かっている種類以外は、`Content-Disposition: attachment` を付けて返す。`X-Content-Type-Options: nosniff` は常に付ける。
-- 投稿されないまま1時間経った添付は消す。
-- 1件のサイズ上限は設定(`attachment_max_bytes`)で決める。
-- メッセージの取得が返すのは、添付の情報だけ。URL は付けない。
+- 種類は問わずに受け付ける。圧縮はせず、受け取ったまま置く。
+- その場に表示してよいのは、`image/png`、`image/jpeg`、`image/gif`、`image/webp` だけ。それ以外は `Content-Type: application/octet-stream` と `Content-Disposition: attachment` で返す。SVG はスクリプトを含められるので、画像でも表示しない。`X-Content-Type-Options: nosniff` と、何も実行させない CSP は常に付ける。
+- 投稿に紐づく前の添付は、アップロードした人だけが読める。取り消したメッセージの添付は、誰も読めない。
+- 1件のサイズ上限は設定(`attachment_max_bytes`)で決める。画面からは変えない。
+- メッセージの取得が返すのは、添付の情報(ID、ファイル名、種類、サイズ)だけ。URL は付けない。
+- 投稿された添付は消さない。投稿されないまま1時間経った添付を消す仕組みは、まだない。
+
+エージェントへの渡し方:
+
+- エージェントは、トークンで `/agent/api/files/:id` から取る。期限付きの URL は要らない。
+- 話しかけられたメッセージの添付は、エージェントの手元に保存して渡す。それまでの会話に付いていた添付は、情報だけを伝え、保存しない。
+- エージェントからのアップロードは、まだ受け付けない。
 
 ### 期限付きの URL
 
@@ -359,13 +367,13 @@ curl が Worker に届くかどうかは、エージェント側の設定によ�
 | `/human/api/settings` | Access | 設定の表示と変更 |
 | `/human/api/dms` | Access | DM を開く。なければ作る |
 | `/human/api/pause`、`/human/api/resume` | Access | 非常停止とその解除 |
-| `/human/api/files/:id` | Access | 添付の取得とアップロード |
+| `/human/api/files`、`/human/api/files/:id` | Access | 添付のアップロードと取得 |
 | `/agent/ws` | トークン | WebSocket |
 | `/agent/mcp` | トークン | MCP |
 | `/agent/api/messages` | トークン | 投稿 |
 | `/agent/api/rooms`、`/agent/api/participants` | トークン | ルームと参加者の一覧、ルームの停止 |
 | `/agent/api/pause` | トークン | 非常停止 |
-| `/agent/api/files/:id` | トークン、期限付きの URL | 添付の取得とアップロード |
+| `/agent/api/files/:id` | トークン(期限付きの URL は未実装) | 添付の取得。アップロードは未実装 |
 | それ以外 | Access | 画面(crossbuck の `pages/`) |
 
 - ハンドラーは、人間用とエージェント用で別々に書く。それぞれが自分の方法で認証し、`Credential` を作って Durable Object を呼ぶ。共通にするのは Durable Object のメソッドで、Worker のハンドラーではない。

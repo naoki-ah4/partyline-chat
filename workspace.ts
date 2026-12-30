@@ -3,6 +3,13 @@ import { eq, max } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { safeParse, type InferOutput } from "valibot";
+import {
+  createAttachment,
+  discardAttachment,
+  getAttachment,
+  type AttachmentInput,
+  type CreateAttachmentInput,
+} from "./attachments/attachments";
 import type { Credential } from "./auth/credential";
 import { generateToken, hashToken } from "./auth/token";
 import { CATCH_UP_LIMIT, ClientFrame, CLOSE_UNAUTHENTICATED, credentialOf, FIRST_CURSOR, type ServerFrame } from "./connection";
@@ -205,6 +212,19 @@ export class Workspace extends DurableObject<Env> {
     const result = this.as(credential, (author) => post(this.db, author, input, this.nextId, Date.now()));
     if (result.ok) this.deliver(result.id);
     return result;
+  }
+
+  /** 添付の情報を記録する。中身は Worker が R2 に置く。 */
+  createAttachment(credential: Credential, input: InferOutput<typeof CreateAttachmentInput>) {
+    return this.as(credential, (actor) => createAttachment(this.db, actor, input, this.nextId));
+  }
+
+  discardAttachment(credential: Credential, input: InferOutput<typeof AttachmentInput>) {
+    return this.as(credential, (actor) => discardAttachment(this.db, actor, input));
+  }
+
+  getAttachment(credential: Credential, input: InferOutput<typeof AttachmentInput>) {
+    return this.as(credential, (reader) => getAttachment(this.db, reader, input));
   }
 
   history(credential: Credential, input: InferOutput<typeof HistoryInput>) {

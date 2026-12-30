@@ -19,6 +19,8 @@ type Options = {
   store: Store;
   openSession: OpenSession;
   createTools: (roomId: string) => McpServerConfig;
+  /** 話しかけられたメッセージの添付を、この機械に保存する。保存した場所を、添付の順に返す。保存できなかったものは null。 */
+  saveAttachments: (message: MessageView) => Promise<(string | null)[]>;
   /** 同時に開いておくセッションの数。 */
   maxSessions: number;
   log: (text: string) => void;
@@ -27,7 +29,7 @@ type Options = {
 type Open = { session: Session; usedAt: number };
 
 /** ルームごとに Claude Code を1つ持ち、届いたメッセージを渡して、返事を投稿する。 */
-export const createRooms = ({ partyline, store, openSession, createTools, maxSessions, log }: Options) => {
+export const createRooms = ({ partyline, store, openSession, createTools, saveAttachments, maxSessions, log }: Options) => {
   const { state } = store;
   const open = new Map<string, Open>();
   /** 次に話しかけられたときに、Claude に伝えること。 */
@@ -200,9 +202,11 @@ export const createRooms = ({ partyline, store, openSession, createTools, maxSes
 
     const room = rooms.find(({ id }) => id === roomId);
     const context = await readEarlier(message, roomState(roomId).sessionId === null);
+    const files = await saveAttachments(message);
     const entry = await ensureOpen(roomId);
     const prompt = formatPrompt(message, {
       ...context,
+      files,
       room: room?.kind === "room" ? { kind: "room", name: room.name } : { kind: "dm" },
       notices: notices.get(roomId) ?? [],
       kindOf,

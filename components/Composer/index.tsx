@@ -1,22 +1,25 @@
-import { IconArrowUp } from "@tabler/icons-react";
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { IconArrowUp, IconPaperclip, IconX } from "@tabler/icons-react";
+import { useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { agentCommandOf, applySuggestion, complete, parseCommand, type Command } from "../../chat/composer";
 import { useChat } from "../../chat/context";
 import { explain } from "../../chat/errors";
 import { isComposing } from "../../chat/ime";
 import { emptyComposer, type ComposerState, type Notice } from "../../chat/state";
+import { formatSize } from "../../chat/size";
 import type { ParticipantView } from "../../chat/types";
-import { BODY_MAX_LENGTH } from "../../messages/limits";
+import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_MESSAGE, BODY_MAX_LENGTH } from "../../messages/limits";
 import { IconButton } from "../IconButton";
 import styles from "./index.module.css";
 
-/** 入力欄。`@` で宛先、`/` でコマンドを補完する。 */
+/** 入力欄。`@` で宛先、`/` でコマンドを補完する。ファイルは、ボタン、貼り付け、ドロップで添付できる。 */
 export const Composer = ({ roomId, members, dm }: { roomId: string; members: ParticipantView[]; dm: boolean }) => {
   const { client, state } = useChat();
   const listId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const { text, sending, notice, restored } = state.composers[roomId] ?? emptyComposer;
+  const picker = useRef<HTMLInputElement>(null);
+  const { text, sending, notice, restored, attachments } = state.composers[roomId] ?? emptyComposer;
+  const ready = attachments.filter(({ status }) => status === "ready");
   const [caret, setCaret] = useState(0);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -52,11 +55,51 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
     field.current!.setSelectionRange(next.caret, next.caret);
   };
 
-  const setNotice = (next: Notice) => client.changeComposer(roomId, { notice: next });
+  const setNotice = (next: Notice | null) => client.changeComposer(roomId, { notice: next });
+
+  const addFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    const large = files.filter(({ size }) => size > ATTACHMENT_MAX_BYTES);
+    if (large.length > 0) {
+      setNotice({ kind: "error", text: `${large.map(({ name }) => name).join("、")} は大きすぎるため、添付できません(1件${formatSize(ATTACHMENT_MAX_BYTES)}まで)。` });
+      return;
+    }
+    if (attachments.length + files.length > ATTACHMENTS_PER_MESSAGE) {
+      setNotice({ kind: "error", text: `添付できるのは、1件の投稿につき${ATTACHMENTS_PER_MESSAGE}個までです。` });
+      return;
+    }
+    setNotice(null);
+    client.attach(roomId, files);
+  };
+
+  const onPaste = (event: ClipboardEvent) => {
+    const files = [...event.clipboardData.files];
+    if (files.length === 0) return;
+    event.preventDefault();
+    addFiles(files);
+  };
+
+  const onDrop = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    addFiles([...event.dataTransfer.files]);
+  };
 
   const submit = async () => {
-    if (sending || text.trim() === "") return;
+    if (sending || (text.trim() === "" && attachments.length === 0)) return;
+    if (attachments.some(({ status }) => status === "uploading")) {
+      setNotice({ kind: "info", text: "添付のアップロードが終わってから送信してください。" });
+      return;
+    }
+    if (attachments.some(({ status }) => status === "failed")) {
+      setNotice({ kind: "error", text: "アップロードできなかった添付があります。外してから送信してください。" });
+      return;
+    }
     const parsed = parseCommand(text);
+    if (parsed && attachments.length > 0) {
+      setNotice({ kind: "error", text: "コマンドには添付できません。" });
+      return;
+    }
     if (parsed && "malformed" in parsed) {
       setNotice({ kind: "error", text: `/${parsed.malformed} の後に続く文字を認識できません。コマンドだけを送信してください。` });
       return;
@@ -87,7 +130,11 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
   };
 
   const send = async (): Promise<Partial<ComposerState>> => {
-    const result = await client.post(roomId, text);
+    const result = await client.post(
+      roomId,
+      text,
+      ready.map(({ id }) => id!),
+    );
     if (!result.ok) {
       const text = explain(result.error, {
         forbidden: dm ? "この DM には投稿できません。" : "このルームには投稿できません。",
@@ -96,7 +143,7 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
       return { notice: { kind: "error", text } };
     }
     const unresolved = result.unresolved.map((name) => `@${name}`).join(" ");
-    return { text: "", notice: unresolved ? { kind: "info", text: `${unresolved} はこの${dm ? " DM " : "ルーム"}にいないため、通知されませんでした。` } : null };
+    return { text: "", attachments: [], notice: unresolved ? { kind: "info", text: `${unresolved} はこの${dm ? " DM " : "ルーム"}にいないため、通知されませんでした。` } : null };
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -131,6 +178,10 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
         event.preventDefault();
         void submit();
       }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={onDrop}
     >
       {completion && (
         <ul id={listId} role="listbox" aria-label="候補" className={styles.suggestions}>
@@ -156,7 +207,34 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
           {notice.text}
         </p>
       )}
+      {attachments.length > 0 && (
+        <ul aria-label="添付" className={styles.attachments}>
+          {attachments.map(({ key, name, size, status }) => (
+            <li key={key} className={[styles.attachment, status === "failed" && styles.failed].filter(Boolean).join(" ")}>
+              <span className={styles.attachmentName}>{name}</span>
+              <span className={styles.attachmentState}>{status === "uploading" ? "アップロード中" : status === "failed" ? "失敗しました" : formatSize(size)}</span>
+              <IconButton label={`${name} を外す`} onClick={() => client.detach(roomId, key)} className={styles.detach}>
+                <IconX size={16} />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className={styles.row}>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            addFiles([...(event.target.files ?? [])]);
+            // 同じファイルをもう一度選んでも、変更として届くように。
+            event.target.value = "";
+          }}
+        />
+        <IconButton label="ファイルを添付" disabled={sending} onClick={() => picker.current!.click()}>
+          <IconPaperclip size={20} />
+        </IconButton>
         <textarea
           ref={field}
           rows={1}
@@ -173,8 +251,9 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
           onChange={(event) => write(event.target.value, event.target.selectionStart)}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
         />
-        <IconButton type="submit" label="送信" variant="primary" disabled={sending || text.trim() === "" || state.status !== "online"}>
+        <IconButton type="submit" label="送信" variant="primary" disabled={sending || (text.trim() === "" && ready.length === 0) || state.status !== "online"}>
           <IconArrowUp size={20} />
         </IconButton>
       </div>

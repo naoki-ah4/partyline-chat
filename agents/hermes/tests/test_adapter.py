@@ -174,6 +174,34 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             a._request.assert_not_awaited()
             self.assertIsNone(a.store.seen('room'))
 
+    async def test_request_attachments_are_cached_and_handed_over_as_media(self):
+        from gateway.platforms.base import CachedMedia
+        from gateway.platforms.event import MessageType
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a._download = AsyncMock(side_effect=lambda aid: None if aid == 'gone' else b'data')
+            cached = [CachedMedia('/cache/img_1.png', 'image/png', 'image', 'shot.png')]
+            with patch('gateway.platforms.base.cache_media_bytes_async', new=AsyncMock(side_effect=cached)) as cache:
+                await a._receive({'id': '001', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot これ見て', 'attachments': [
+                    {'id': 'f1', 'filename': 'shot.png', 'contentType': 'image/png', 'size': 4},
+                    {'id': 'gone', 'filename': 'lost.txt', 'contentType': 'text/plain', 'size': 1}]})
+            cache.assert_awaited_once_with(b'data', filename='shot.png', mime_type='image/png')
+            event = a.handle_message.await_args.args[0]
+            self.assertEqual((event.media_urls, event.media_types, event.media_text_inlined), (['/cache/img_1.png'], ['image/png'], [False]))
+            self.assertEqual(event.message_type, MessageType.PHOTO)
+            self.assertEqual(event.text, '@bot これ見て\n[attachment "lost.txt" could not be downloaded]')
+
+    async def test_background_attachments_are_listed_not_downloaded(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a._download = AsyncMock()
+            a._request = AsyncMock(return_value={'ok': True, 'messages': [{'id': '001', 'roomId': 'room', 'author': {'id': 'human-id', 'handle': 'human'}, 'body': '',
+                                                                          'attachments': [{'id': 'f1', 'filename': 'a "b".png', 'contentType': 'image/png', 'size': 4}]}]})
+            await a._receive({'id': '002', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot 前の画像は?'})
+            a._download.assert_not_awaited()
+            self.assertEqual(a.handle_message.await_args.args[0].text,
+                             '<earlier>\n<entry from="@human" kind="human">\n<attachment name="a &quot;b&quot;.png" type="image/png" size="4"/>\n</entry>\n</earlier>\n\n@bot 前の画像は?')
+
     async def test_disabled_author_payload_is_purged(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.make_adapter(Path(d) / 'state')

@@ -193,3 +193,59 @@ test("設定を読んで変える。範囲の外は 400", async () => {
     expect((await call("PATCH", "/settings", body)).status).toBe(400);
   }
 });
+
+test("添付をアップロードして投稿すると、ルームのメンバーだけが中身を取れる", async () => {
+  const send = async (name: string, body: string | Uint8Array<ArrayBuffer>, type: string) => {
+    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const headers = { "Cf-Access-Jwt-Assertion": await jwtFor("sub-naoki", "naoki@example.com"), Origin: ORIGIN, "Content-Type": type, "Content-Length": String(bytes.length) };
+    return app.request(`${ORIGIN}/human/api/files?name=${encodeURIComponent(name)}`, { method: "POST", headers, body: bytes }, env);
+  };
+  const uploaded = await send("メモ.txt", "こんにちは", "text/plain");
+  expect(uploaded.status).toBe(200);
+  const { attachment } = await uploaded.json<{ attachment: { id: string } }>();
+  expect(attachment).toMatchObject({ filename: "メモ.txt", contentType: "text/plain", size: new TextEncoder().encode("こんにちは").length });
+  const image = (await (await send("a.png", new Uint8Array([137, 80, 78, 71]), "image/png")).json<{ attachment: { id: string } }>()).attachment;
+
+  const { participant } = await (await call("POST", "/participants", { handle: "reader" })).json<{ participant: { id: string } }>();
+  const { token } = await (await call("POST", `/participants/${participant.id}/tokens`, {})).json<{ token: string }>();
+  const { room } = await (await call("POST", "/rooms", { name: "files" })).json<{ room: { id: string } }>();
+  const asAgent = (id: string) => agent.request(`/api/files/${id}`, { headers: { Authorization: `Bearer ${token}` } }, env);
+
+  // 投稿する前は、アップロードした人だけが読める。
+  expect((await call("GET", `/files/${attachment.id}`)).status).toBe(200);
+  expect((await asAgent(attachment.id)).status).toBe(404);
+
+  expect((await call("PUT", `/rooms/${room.id}/members/${participant.id}`)).status).toBe(200);
+  const workspace = getWorkspace(env);
+  expect(await workspace.post({ kind: "access", sub: "sub-naoki", email: "naoki@example.com" }, { roomId: room.id, body: "", attachmentIds: [attachment.id, image.id] })).toMatchObject({ ok: true });
+
+  const file = await asAgent(attachment.id);
+  expect(file.status).toBe(200);
+  expect(await file.text()).toBe("こんにちは");
+  expect(file.headers.get("Content-Type")).toBe("application/octet-stream");
+  expect(file.headers.get("Content-Disposition")).toBe(`attachment; filename*=UTF-8''${encodeURIComponent("メモ.txt")}`);
+  expect(file.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  const shown = await call("GET", `/files/${image.id}`);
+  expect(shown.headers.get("Content-Type")).toBe("image/png");
+  expect(shown.headers.get("Content-Disposition")).toBe("inline; filename*=UTF-8''a.png");
+
+  expect((await call("DELETE", `/rooms/${room.id}/members/${participant.id}`)).status).toBe(200);
+  expect((await asAgent(attachment.id)).status).toBe(404);
+});
+
+test("添付は、名前が使えないか、大きすぎるか、長さが合わなければ受け付けない", async () => {
+  const send = async (query: string, body: BodyInit, headers: Record<string, string> = {}) =>
+    app.request(`${ORIGIN}/human/api/files${query}`, { method: "POST", body, headers: { "Cf-Access-Jwt-Assertion": await jwtFor("sub-naoki", "naoki@example.com"), Origin: ORIGIN, ...headers } }, env);
+  const { sql } = createWorkspace(getWorkspace(env));
+  const before = await sql("SELECT count(*) AS n FROM attachments");
+
+  expect((await send("", "x", { "Content-Length": "1" })).status).toBe(400);
+  expect((await send("?name=a%2Fb", "x", { "Content-Length": "1" })).status).toBe(400);
+  expect((await send("?name=big.bin", new Uint8Array(10 * 1024 * 1024 + 1), { "Content-Length": String(10 * 1024 * 1024 + 1) })).status).toBe(400);
+  expect((await send("?name=s.bin", "x")).status).toBe(400);
+  // 申告より短い本文は、R2 に置けずに失敗する。記録も残さない。
+  expect((await send("?name=short.bin", "abc", { "Content-Length": "10" })).status).toBe(400);
+  expect(await sql("SELECT count(*) AS n FROM attachments")).toEqual(before);
+  // 他のサイトからは上げさせない。
+  expect((await send("?name=a.txt", "x", { "Content-Length": "1", Origin: "https://evil.example.com" })).status).toBe(403);
+});

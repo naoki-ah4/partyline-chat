@@ -36,12 +36,13 @@ const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State }
       };
     },
     createTools: () => ({}) as McpServerConfig,
+    saveAttachments: async (message) => message.attachments.map(({ id, filename }) => `/files/${id}/${filename}`),
     maxSessions,
     log: () => {},
   });
   let count = 0;
   const write = (author: string, body: string, roomId = "r1") => {
-    const message: MessageView = { id: String(++count).padStart(3, "0"), roomId, author: { id: author, handle: author }, audience: "room", body, mentions: [] };
+    const message: MessageView = { id: String(++count).padStart(3, "0"), roomId, author: { id: author, handle: author }, audience: "room", body, mentions: [], attachments: [] };
     log.push(message);
     return message;
   };
@@ -221,4 +222,14 @@ test("順番を待っている間に取り消されたら、渡さない。知�
   await rooms.retract([message, { id: "999", roomId: "r2" }]);
   await received;
   expect(sessions).toHaveLength(0);
+});
+
+test("話しかけられたメッセージの添付は、保存した場所を添えて渡す", async () => {
+  const { rooms, hello, write, sessions } = setup();
+  await hello();
+  const message = { ...write("naoki", "これ見て"), attachments: [{ id: "f1", filename: "log.txt", contentType: "text/plain", size: 10 }] };
+
+  await rooms.receive(message);
+
+  expect(sessions[0]!.sent[0]).toContain('<attachment name="log.txt" type="text/plain" size="10" path="/files/f1/log.txt"/>');
 });

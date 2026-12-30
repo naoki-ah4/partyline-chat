@@ -2,6 +2,7 @@ import type { CreateParticipantInput, UpdateParticipantInput, UpdateProfileInput
 import type { UpdateRoomInput } from "../rooms/rooms";
 import type { UpdateSettingsInput } from "../settings/settings";
 import type { InferInput } from "valibot";
+import type { AttachmentView } from "../attachments/attachments";
 import type { Diagnosis } from "./connection";
 import type { Outcome, ParticipantView, Room, Rooms, Settings } from "./types";
 
@@ -43,6 +44,28 @@ export const api = {
   issueToken: (id: string, label?: string) => request<{ id: string; token: string }>("POST", `/participants/${id}/tokens`, { label }),
   revokeToken: (tokenId: string) => request("DELETE", `/tokens/${tokenId}`),
 };
+
+/** 添付の中身を送る。大きなファイルもあるので、ほかの通信より長く待つ。 */
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+export const uploadFile = async (file: File): Promise<Outcome<{ attachment: AttachmentView }>> => {
+  try {
+    const response = await fetch(`/human/api/files?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    if (response.type === "opaqueredirect") return { ok: false, error: "unauthenticated" };
+    return await response.json();
+  } catch {
+    return { ok: false, error: "disconnected" };
+  }
+};
+
+/** 添付の中身の URL。画面からは、ログインの cookie が付くのでそのまま開ける。 */
+export const fileUrl = (attachmentId: string) => `/human/api/files/${attachmentId}`;
 
 /** WebSocket が繋がらない理由を、HTTP で調べる。ブラウザは、upgrade が失敗したときのステータスを教えてくれないため。 */
 export const diagnose = async (): Promise<Diagnosis> => {
