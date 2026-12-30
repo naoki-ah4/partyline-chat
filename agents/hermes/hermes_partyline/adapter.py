@@ -148,6 +148,14 @@ class CursorStore:
             db.execute('DELETE FROM notices WHERE room=?', (room,))
             return row[0]
 
+    def known(self, ids):
+        """The ones among *ids* that ever reached this inbox, whatever became of them."""
+        ids = [mid for mid in ids if isinstance(mid, str)]
+        if not ids:
+            return set()
+        with self._db() as db:
+            return {row[0] for row in db.execute(f"SELECT id FROM inbox WHERE id IN ({','.join('?' * len(ids))})", ids)}
+
     def seen(self, room):
         with self._db() as db:
             row = db.execute('SELECT id FROM seen WHERE room=?', (room,)).fetchone()
@@ -695,7 +703,10 @@ class PartylineAdapter(BasePlatformAdapter):
             self.pending.pop(request_id, None)
 
     async def _earlier(self, message, people):
-        """Room talk since the last request handed over here, or None. Best effort: the request goes on without it."""
+        """``(read, earlier)``: whether the history was read, and the room talk since the last request here, or None.
+
+        Best effort: the request goes on without it. Messages that reached the inbox (requests, commands, and ones
+        cancelled or retracted before being handed over) are never shown again as background."""
         room, mid = message['roomId'], message['id']
         seen = self.store.seen(room)
         limit = FRESH_LIMIT if seen is None else EARLIER_LIMIT
@@ -703,17 +714,19 @@ class PartylineAdapter(BasePlatformAdapter):
             result = await self._request({'type': 'history', 'roomId': room, 'before': mid, 'limit': limit})
         except (ConnectionError, asyncio.TimeoutError):
             log.warning('Partyline room history unavailable; request sent without it')
-            return None
+            return False, None
         fetched = result.get('messages') if result.get('ok') else None
         if not isinstance(fetched, list):
             log.warning('Partyline room history unavailable; request sent without it')
-            return None
+            return False, None
         me = (self.me or {}).get('id')
-        earlier = [m for m in fetched if (seen is None or m.get('id', '') > seen) and (m.get('author') or {}).get('id') != me]
+        known = self.store.known([m.get('id') for m in fetched])
+        earlier = [m for m in fetched if (seen is None or m.get('id', '') > seen)
+                   and (m.get('author') or {}).get('id') != me and m.get('id') not in known]
         if not earlier:
-            return None
+            return True, None
         truncated = len(fetched) == limit and (seen is None or fetched[0].get('id', '') > seen)
-        return format_earlier(earlier, lambda pid: (people.get(pid) or {}).get('kind', 'system'), truncated)
+        return True, format_earlier(earlier, lambda pid: (people.get(pid) or {}).get('kind', 'system'), truncated)
 
     async def _receive(self, message, advance_cursor=True, clarify=False):
         mid = message['id']
@@ -767,6 +780,12 @@ class PartylineAdapter(BasePlatformAdapter):
                 await asyncio.sleep(0.05)
             if mid in self.retracted:
                 return
+        read, earlier = False, None
+        if not is_command and not clarify:
+            read, earlier = await self._earlier(message, people)
+            # A retraction or a /cancel may have landed while the history was read.
+            if mid in self.retracted or self.store.status(mid) != 'pending':
+                return
         if not is_command and key not in self._active_sessions:
             self.active_message[room] = mid
         self.given[mid] = (room, source)
@@ -778,11 +797,9 @@ class PartylineAdapter(BasePlatformAdapter):
             # The body was purged on retraction; only the fact of it reaches the model, once.
             prompt = prompt + '\n\n' + RETRACTION_NOTICE
         text = command if is_command else body
-        if not is_command and not clarify:
-            earlier = await self._earlier(message, people)
-            if earlier:
-                text = earlier + '\n\n' + body
-                prompt = prompt + '\n\n' + EARLIER_NOTICE
+        if earlier:
+            text = earlier + '\n\n' + body
+            prompt = prompt + '\n\n' + EARLIER_NOTICE
         event = MessageEvent(text=text, message_type=MessageType.TEXT, source=source, message_id=mid, raw_message=None, allow_gateway_control=person['kind'] == 'human', channel_prompt=prompt)
         turn = None
         if not is_command and self.active_message.get(room) == mid:
@@ -812,7 +829,8 @@ class PartylineAdapter(BasePlatformAdapter):
             self.store.finish(mid, 'interrupted')
             raise RuntimeError('Partyline gateway did not accept ingress')
         self.store.finish(mid, 'accepted')
-        if not is_command and not clarify:
+        if read:
+            # Not after a failed read: the talk it missed comes with the next request.
             self.store.mark_seen(room, mid)
         barrier = self.__dict__.setdefault('reconciliations', {}).get(room)
         if barrier is not None and not is_command and not clarify:
