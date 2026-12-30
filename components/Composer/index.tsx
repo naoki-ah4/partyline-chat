@@ -8,7 +8,7 @@ import { isComposing } from "../../chat/ime";
 import { emptyComposer, type ComposerState, type Notice } from "../../chat/state";
 import { formatSize } from "../../chat/size";
 import type { ParticipantView } from "../../chat/types";
-import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_MESSAGE, BODY_MAX_LENGTH } from "../../messages/limits";
+import { ATTACHMENTS_PER_MESSAGE, BODY_MAX_LENGTH } from "../../messages/limits";
 import { IconButton } from "../IconButton";
 import styles from "./index.module.css";
 
@@ -58,12 +58,8 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
   const setNotice = (next: Notice | null) => client.changeComposer(roomId, { notice: next });
 
   const addFiles = (files: File[]) => {
+    // 大きさの上限はサーバーの設定で決まるので、ここでは確かめない。超えていれば、アップロードが失敗する。
     if (files.length === 0) return;
-    const large = files.filter(({ size }) => size > ATTACHMENT_MAX_BYTES);
-    if (large.length > 0) {
-      setNotice({ kind: "error", text: `${large.map(({ name }) => name).join("、")} は大きすぎるため、添付できません(1件${formatSize(ATTACHMENT_MAX_BYTES)}まで)。` });
-      return;
-    }
     if (attachments.length + files.length > ATTACHMENTS_PER_MESSAGE) {
       setNotice({ kind: "error", text: `添付できるのは、1件の投稿につき${ATTACHMENTS_PER_MESSAGE}個までです。` });
       return;
@@ -135,6 +131,8 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
       text,
       ready.map(({ id }) => id!),
     );
+    // 送っている間に貼り付けた添付は、入力欄に残す。
+    if (result.ok) client.detach(roomId, ...ready.map(({ key }) => key));
     if (!result.ok) {
       const text = explain(result.error, {
         forbidden: dm ? "この DM には投稿できません。" : "このルームには投稿できません。",
@@ -143,7 +141,7 @@ export const Composer = ({ roomId, members, dm }: { roomId: string; members: Par
       return { notice: { kind: "error", text } };
     }
     const unresolved = result.unresolved.map((name) => `@${name}`).join(" ");
-    return { text: "", attachments: [], notice: unresolved ? { kind: "info", text: `${unresolved} はこの${dm ? " DM " : "ルーム"}にいないため、通知されませんでした。` } : null };
+    return { text: "", notice: unresolved ? { kind: "info", text: `${unresolved} はこの${dm ? " DM " : "ルーム"}にいないため、通知されませんでした。` } : null };
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

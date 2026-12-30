@@ -67,8 +67,8 @@ export const download = async (c: Context<FilesEnv, string, { out: { param: { at
       "Content-Length": String(object.size),
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
-      // 中身は変わらない。メンバーから外れた人の手元に残らないよう、共有のキャッシュには置かせない。
-      "Cache-Control": "private, max-age=86400",
+      // 読めるかどうかは毎回確かめる。取り消しやメンバーから外したあとに、キャッシュから見えないように。
+      "Cache-Control": "no-store",
     },
   });
 };

@@ -225,6 +225,7 @@ test("添付をアップロードして投稿すると、ルームのメンバ�
   expect(file.headers.get("Content-Type")).toBe("application/octet-stream");
   expect(file.headers.get("Content-Disposition")).toBe(`attachment; filename*=UTF-8''${encodeURIComponent("メモ.txt")}`);
   expect(file.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(file.headers.get("Cache-Control")).toBe("no-store");
   const shown = await call("GET", `/files/${image.id}`);
   expect(shown.headers.get("Content-Type")).toBe("image/png");
   expect(shown.headers.get("Content-Disposition")).toBe("inline; filename*=UTF-8''a.png");

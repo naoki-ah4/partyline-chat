@@ -1,4 +1,4 @@
-import { IconArrowBackUp, IconFile, IconInfoCircle, IconSpeakerphone } from "@tabler/icons-react";
+import { IconArrowBackUp, IconFile, IconInfoCircle, IconSpeakerphone, IconTrash } from "@tabler/icons-react";
 import { memo, useMemo } from "react";
 import type { AttachmentView } from "../../attachments/attachments";
 import { INLINE_TYPES } from "../../attachments/inline";
@@ -19,9 +19,18 @@ type Props = {
   continued: boolean;
   /** 取り消して書き直す。できないメッセージでは渡さない。 */
   onRewrite?: (message: MessageView) => void;
+  /** 取り消すだけ。添付は入力欄に戻せないので、添付付きのメッセージではこちらを出す。 */
+  onRetract?: (message: MessageView) => void;
 };
 
-export const Message = memo(({ message, author, meId, continued, onRewrite }: Props) => {
+export const Message = memo(({ message, author, meId, continued, onRewrite, onRetract }: Props) => {
+  const withAttachments = message.attachments.length > 0;
+  const action =
+    withAttachments && onRetract
+      ? { label: "取り消す", icon: <IconTrash size={18} />, onSelect: () => onRetract(message) }
+      : !withAttachments && onRewrite
+        ? { label: "取り消して書き直す", icon: <IconArrowBackUp size={18} />, onSelect: () => onRewrite(message) }
+        : null;
   const time = sentAt(message.id);
   const forMe = message.mentions.some(({ id }) => id === meId);
   const highlights = useMemo(
@@ -39,7 +48,7 @@ export const Message = memo(({ message, author, meId, continued, onRewrite }: Pr
   );
 
   return (
-    <li className={[styles.message, continued && styles.continued, forMe && styles.forMe, onRewrite && styles.editable].filter(Boolean).join(" ")}>
+    <li className={[styles.message, continued && styles.continued, forMe && styles.forMe, action && styles.editable].filter(Boolean).join(" ")}>
       <div className={styles.gutter}>{continued ? clock : <Avatar handle={handle} participant={author} />}</div>
       <div className={styles.content}>
         {!continued && (
@@ -58,9 +67,9 @@ export const Message = memo(({ message, author, meId, continued, onRewrite }: Pr
         {message.body !== "" && <Markdown id={message.id} body={message.body} highlights={highlights} />}
         {message.attachments.length > 0 && <Attachments attachments={message.attachments} />}
       </div>
-      {onRewrite && (
+      {action && (
         <div className={styles.actions}>
-          <ActionMenu label="メッセージの操作" actions={[{ label: "取り消して書き直す", icon: <IconArrowBackUp size={18} />, onSelect: () => onRewrite(message) }]} />
+          <ActionMenu label="メッセージの操作" actions={[action]} />
         </div>
       )}
     </li>

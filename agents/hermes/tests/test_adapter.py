@@ -191,6 +191,17 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(event.message_type, MessageType.PHOTO)
             self.assertEqual(event.text, '@bot これ見て\n[attachment "lost.txt" could not be downloaded]')
 
+    async def test_attachment_that_cannot_be_cached_does_not_hold_back_the_request(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.make_adapter(Path(d) / 'state')
+            a._download = AsyncMock(return_value=b'data')
+            with patch('gateway.platforms.base.cache_media_bytes_async', new=AsyncMock(side_effect=OSError('disk full'))):
+                await a._receive({'id': '001', 'roomId': 'room', 'author': {'id': 'human-id'}, 'body': '@bot hi',
+                                  'attachments': [{'id': 'f1', 'filename': 'a.txt', 'contentType': 'text/plain', 'size': 4}]})
+            event = a.handle_message.await_args.args[0]
+            self.assertEqual((event.text, event.media_urls), ('@bot hi\n[attachment "a.txt" could not be downloaded]', []))
+            self.assertEqual(a.store.status('001'), 'accepted')
+
     async def test_background_attachments_are_listed_not_downloaded(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.make_adapter(Path(d) / 'state')

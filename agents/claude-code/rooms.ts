@@ -204,6 +204,8 @@ export const createRooms = ({ partyline, store, openSession, createTools, saveAt
     const context = await readEarlier(message, roomState(roomId).sessionId === null);
     const files = await saveAttachments(message);
     const entry = await ensureOpen(roomId);
+    // 履歴や添付を取っている間に、取り消されたかもしれない。
+    if (retracted.has(message.id)) return;
     const prompt = formatPrompt(message, {
       ...context,
       files,

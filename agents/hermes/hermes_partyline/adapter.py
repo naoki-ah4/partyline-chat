@@ -761,7 +761,8 @@ class PartylineAdapter(BasePlatformAdapter):
             if data is not None:
                 try:
                     cached = await cache_media_bytes_async(data, filename=item.get('filename', ''), mime_type=item.get('contentType', ''))
-                except ValueError:
+                except (ValueError, OSError):
+                    # One file that cannot be cached must not hold back the request and the other files.
                     cached = None
             if cached is None:
                 log.warning('Partyline attachment could not be fetched; request sent without it')

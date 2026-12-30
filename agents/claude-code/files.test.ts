@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
@@ -21,4 +21,13 @@ test("添付を ID ごとの場所に保存し、一度保存したものは取�
   download.mockClear();
   expect(await save(message([file("a", "メモ.txt")]))).toEqual([join(dir, "a", "メモ.txt")]);
   expect(download).not.toHaveBeenCalled();
+});
+
+test("書けなかった添付は null にし、ほかの添付は保存する", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "partyline-files-"));
+  // 添付の ID と同じ名前のファイルがあると、ディレクトリを作れない。
+  await writeFile(join(dir, "blocked"), "");
+  const save = createAttachmentSaver(dir, async (id) => new TextEncoder().encode(id));
+
+  expect(await save(message([file("blocked", "a.txt"), file("ok", "b.txt")]))).toEqual([null, join(dir, "ok", "b.txt")]);
 });

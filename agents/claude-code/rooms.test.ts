@@ -8,7 +8,11 @@ import type { State } from "./store";
 const person = (id: string, kind: "human" | "agent"): ParticipantView => ({ id, kind, role: "member", handle: id, disabled: false, displayName: id, description: null, avatarUrl: null });
 const room = (id: string): Room => ({ id, kind: "room", name: id, paused: false, archived: false, joined: true, joinedAfter: null, members: [], reading: null });
 
-const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State } = {}) => {
+const setup = ({
+  maxSessions = 8,
+  state = { cursor: null, rooms: {} } as State,
+  saveAttachments = async (message: MessageView): Promise<(string | null)[]> => message.attachments.map(({ id, filename }) => `/files/${id}/${filename}`),
+} = {}) => {
   const log: MessageView[] = [];
   const posts: { roomId: string; body: string }[] = [];
   const working: string[][] = [];
@@ -36,7 +40,7 @@ const setup = ({ maxSessions = 8, state = { cursor: null, rooms: {} } as State }
       };
     },
     createTools: () => ({}) as McpServerConfig,
-    saveAttachments: async (message) => message.attachments.map(({ id, filename }) => `/files/${id}/${filename}`),
+    saveAttachments: (message) => saveAttachments(message),
     maxSessions,
     log: () => {},
   });
@@ -232,4 +236,22 @@ test("話しかけられたメッセージの添付は、保存した場所を�
   await rooms.receive(message);
 
   expect(sessions[0]!.sent[0]).toContain('<attachment name="log.txt" type="text/plain" size="10" path="/files/f1/log.txt"/>');
+});
+
+test("添付を保存している間に取り消されたら、渡さない", async () => {
+  let rooms!: ReturnType<typeof setup>["rooms"];
+  const context = setup({
+    saveAttachments: async (message) => {
+      // 取り消しは、受け取ったものと同じ列で順に処理されるので、ここでは待たない。
+      void rooms.retract([{ id: message.id, roomId: message.roomId }]);
+      return message.attachments.map(() => null);
+    },
+  });
+  rooms = context.rooms;
+  await context.hello();
+  const message = { ...context.write("naoki", "これ見て"), attachments: [{ id: "f1", filename: "log.txt", contentType: "text/plain", size: 10 }] };
+
+  await rooms.receive(message);
+
+  expect(context.sessions.flatMap(({ sent }) => sent)).toEqual([]);
 });

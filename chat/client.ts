@@ -210,13 +210,29 @@ export const createChatClient = () => {
         }),
       );
       for (const { file, key } of added) {
-        void uploadFile(file).then((result) => change(key, result.ok ? { status: "ready", id: result.attachment.id } : { status: "failed" }));
+        void uploadFile(file).then((result) => {
+          change(key, result.ok ? { status: "ready", id: result.attachment.id } : { status: "failed" });
+          if (!result.ok) {
+            const text = `${file.name} をアップロードできませんでした。${result.error === "invalid" ? "大きすぎる可能性があります。" : explain(result.error)}`;
+            update(changeComposer(state, roomId, { notice: { kind: "error", text } }));
+          }
+        });
       }
     },
     /** 入力欄から添付を外す。上げ終えた中身はサーバーに残るが、投稿しなければ誰にも見えない。 */
-    detach(roomId: string, key: string) {
+    detach(roomId: string, ...keys: string[]) {
       const { attachments } = state.composers[roomId] ?? emptyComposer;
-      update(changeComposer(state, roomId, { attachments: attachments.filter((item) => item.key !== key) }));
+      update(changeComposer(state, roomId, { attachments: attachments.filter((item) => !keys.includes(item.key)) }));
+    },
+    /** 自分のメッセージを取り消す。添付は入力欄に戻せないので、添付付きのメッセージにはこちらを使う。 */
+    async retract({ id, roomId }: MessageView) {
+      const result = await connection.request({ type: "retract", messageId: id });
+      if (result.ok) return;
+      const text =
+        result.error === "disconnected"
+          ? "接続が切れたため、取り消せたか確認できませんでした。再接続後に、メッセージが残っていないか確認してください。"
+          : explain(result.error, { not_connected: "接続していないため、取り消せませんでした。" });
+      update(changeComposer(state, roomId, { notice: { kind: "error", text } }));
     },
     /** 自分のメッセージを取り消し、本文を入力欄に戻す。 */
     async rewrite({ id, roomId, body }: MessageView) {

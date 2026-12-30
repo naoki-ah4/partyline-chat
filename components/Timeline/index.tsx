@@ -130,6 +130,7 @@ export const Timeline = ({ roomId, writable }: { roomId: string; /** 投稿で�
                       author={participants.get(message.author.id)}
                       meId={state.me?.id}
                       onRewrite={writable && message.author.id === state.me?.id ? client.rewrite : undefined}
+                      onRetract={writable && message.author.id === state.me?.id ? client.retract : undefined}
                       continued={!newDay && message.id !== firstUnread && isContinued(previous, message)}
                     />
                   )}
