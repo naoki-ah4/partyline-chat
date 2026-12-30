@@ -59,7 +59,7 @@ test("操作は system のメッセージとして残る。人間に届き、エ
 
   expect(await toHuman.next()).toMatchObject({
     type: "message",
-    message: { roomId, author: { id: SYSTEM_ID, handle: "system" }, audience: "room", body: "@hermes がこのルームを停止しました", mentions: [] },
+    message: { roomId, author: { id: SYSTEM_ID, handle: "system" }, audience: "room", body: "@hermes がこのルームを停止しました", mentions: [], attachments: [] },
   });
   expect(await toHermes.drain()).toEqual([]);
   expect(await wake()).toEqual(before);

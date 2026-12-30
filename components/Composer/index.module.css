@@ -114,3 +114,48 @@
     width: calc(100% - 24px);
   }
 }
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 2px 2px 2px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.attachment.failed {
+  border-color: var(--danger);
+}
+
+.attachmentName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachmentState {
+  flex: none;
+  color: var(--sub);
+}
+
+.failed .attachmentState {
+  color: var(--danger);
+}
+
+.detach {
+  flex: none;
+}

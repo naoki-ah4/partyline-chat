@@ -16,7 +16,16 @@ export type Timeline = {
 };
 
 export type Notice = { kind: "error" | "info"; text: string };
-export type ComposerState = { text: string; sending: boolean; notice: Notice | null; /** 取り消した本文を入力欄に戻した回数と、その本文の終わり。変わったら、そこから書き直せるようにする。 */ restored?: { count: number; end: number } };
+/** 入力欄に付けた添付。`key` は画面の中だけで使う。アップロードが済むと `id` が入る。 */
+export type PendingAttachment = { key: string; name: string; size: number; status: "uploading" | "ready" | "failed"; id?: string };
+export type ComposerState = {
+  text: string;
+  sending: boolean;
+  notice: Notice | null;
+  attachments: PendingAttachment[];
+  /** 取り消した本文を入力欄に戻した回数と、その本文の終わり。変わったら、そこから書き直せるようにする。 */
+  restored?: { count: number; end: number };
+};
 
 export type ChatState = {
   status: Status;
@@ -55,7 +64,7 @@ export const initialState: ChatState = {
 
 export const emptyTimeline: Timeline = { messages: [], loaded: false, hasOlder: false, error: null };
 
-export const emptyComposer: ComposerState = { text: "", sending: false, notice: null };
+export const emptyComposer: ComposerState = { text: "", sending: false, notice: null, attachments: [] };
 
 export const changeComposer = (state: ChatState, roomId: string, change: Partial<ComposerState>): ChatState => ({
   ...state,

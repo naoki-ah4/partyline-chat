@@ -3,6 +3,8 @@ import { createConnection, type Status } from "../../chat/connection";
 import type { HistoryResult, Me, MessageView, Outcome, ParticipantView, PostResult, Room, Rooms } from "../../chat/types";
 
 const TIMEOUT_MS = 10_000;
+/** 添付の取得は、大きなファイルもあるので長く待つ。 */
+const DOWNLOAD_TIMEOUT_MS = 120_000;
 const RETRY_MS = 3_000;
 const GET_ATTEMPTS = 5;
 /** 届いたかどうか分からない投稿を、履歴から探す件数。 */
@@ -101,6 +103,20 @@ export const connectPartyline = ({ url, token, cursor, onStatus, onHello, onCaug
       if (roomIds.length === working.length && roomIds.every((roomId) => working.includes(roomId))) return;
       working = roomIds;
       reportWorking();
+    },
+    /** 添付の中身。読めないか、何度試しても取れなければ null。 */
+    async download(attachmentId: string): Promise<Uint8Array | null> {
+      for (let attempt = 1; attempt <= GET_ATTEMPTS; attempt++) {
+        try {
+          const response = await fetch(new URL(`/agent/api/files/${attachmentId}`, url), { headers, redirect: "error", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+          if (response.ok) return new Uint8Array(await response.arrayBuffer());
+          if (response.status < 500) return null;
+        } catch {
+          // 繋がらなかった。少し待って、もう一度試す。
+        }
+        if (attempt < GET_ATTEMPTS) await sleep(RETRY_MS);
+      }
+      return null;
     },
     rooms: async (): Promise<Room[] | null> => {
       const result = await getWithRetry<Rooms>("/rooms");

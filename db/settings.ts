@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import { ATTACHMENT_MAX_BYTES } from "../messages/limits";
 import * as schema from "./schema";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
@@ -38,6 +39,9 @@ export const writeWakeSettings = (db: Db, { capacity, refillIntervalMs }: Partia
 export const readHandoffIdleMs = (db: Db) => (readInteger(db, "handoff_idle_sec") ?? DEFAULT_HANDOFF_IDLE_SEC) * 1000;
 
 export const writeHandoffIdleMs = (db: Db, idleMs: number) => write(db, "handoff_idle_sec", String(idleMs / 1000));
+
+/** 添付1件のサイズの上限。 */
+export const readAttachmentMaxBytes = (db: Db) => readInteger(db, "attachment_max_bytes") ?? ATTACHMENT_MAX_BYTES;
 
 /** 非常停止した時刻。稼働中なら null。 */
 export const readPausedAt = (db: Db) => readInteger(db, "paused_at");

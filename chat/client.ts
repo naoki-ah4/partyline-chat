@@ -1,5 +1,5 @@
 import { SYSTEM_ID } from "../db/ids";
-import { api, diagnose } from "./api";
+import { api, diagnose, uploadFile } from "./api";
 import { createConnection } from "./connection";
 import { explain } from "./errors";
 import { changeComposer, emptyTimeline, failHistory, initialState, emptyComposer, markRead, receiveHistory, receiveMessage, receiveReading, receiveRooms, removeMessages, restoreBody, startViewing, type ChatState, type ComposerState } from "./state";
@@ -194,7 +194,46 @@ export const createChatClient = () => {
       return hasOlder ? loadHistory(roomId, messages[0]?.id) : Promise.resolve();
     },
     changeComposer: (roomId: string, change: Partial<ComposerState>) => update(changeComposer(state, roomId, change)),
-    post: (roomId: string, body: string) => connection.request<PostResult>({ type: "post", roomId, body }),
+    post: (roomId: string, body: string, attachmentIds: string[] = []) =>
+      connection.request<PostResult>({ type: "post", roomId, body, ...(attachmentIds.length > 0 && { attachmentIds }) }),
+    /** 選んだファイルを入力欄に付け、アップロードする。待つ間に別のルームへ移っても、結果はそのルームの入力欄に残る。 */
+    attach(roomId: string, files: File[]) {
+      const added = files.map((file) => ({ file, key: `${Date.now()}-${Math.random()}` }));
+      const change = (key: string, next: Partial<ComposerState["attachments"][number]>) => {
+        const { attachments } = state.composers[roomId] ?? emptyComposer;
+        update(changeComposer(state, roomId, { attachments: attachments.map((item) => (item.key === key ? { ...item, ...next } : item)) }));
+      };
+      const { attachments } = state.composers[roomId] ?? emptyComposer;
+      update(
+        changeComposer(state, roomId, {
+          attachments: [...attachments, ...added.map(({ file, key }) => ({ key, name: file.name, size: file.size, status: "uploading" as const }))],
+        }),
+      );
+      for (const { file, key } of added) {
+        void uploadFile(file).then((result) => {
+          change(key, result.ok ? { status: "ready", id: result.attachment.id } : { status: "failed" });
+          if (!result.ok) {
+            const text = `${file.name} をアップロードできませんでした。${result.error === "invalid" ? "大きすぎる可能性があります。" : explain(result.error)}`;
+            update(changeComposer(state, roomId, { notice: { kind: "error", text } }));
+          }
+        });
+      }
+    },
+    /** 入力欄から添付を外す。上げ終えた中身はサーバーに残るが、投稿しなければ誰にも見えない。 */
+    detach(roomId: string, ...keys: string[]) {
+      const { attachments } = state.composers[roomId] ?? emptyComposer;
+      update(changeComposer(state, roomId, { attachments: attachments.filter((item) => !keys.includes(item.key)) }));
+    },
+    /** 自分のメッセージを取り消す。添付は入力欄に戻せないので、添付付きのメッセージにはこちらを使う。 */
+    async retract({ id, roomId }: MessageView) {
+      const result = await connection.request({ type: "retract", messageId: id });
+      if (result.ok) return;
+      const text =
+        result.error === "disconnected"
+          ? "接続が切れたため、取り消せたか確認できませんでした。再接続後に、メッセージが残っていないか確認してください。"
+          : explain(result.error, { not_connected: "接続していないため、取り消せませんでした。" });
+      update(changeComposer(state, roomId, { notice: { kind: "error", text } }));
+    },
     /** 自分のメッセージを取り消し、本文を入力欄に戻す。 */
     async rewrite({ id, roomId, body }: MessageView) {
       if ((state.composers[roomId] ?? emptyComposer).sending) return;

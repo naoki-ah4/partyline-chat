@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createSessionOpener } from "./claude";
+import { createAttachmentSaver } from "./files";
 import { connectPartyline } from "./partyline";
 import { createRooms } from "./rooms";
 import { openStore } from "./store";
@@ -17,7 +18,8 @@ const token = PARTYLINE_TOKEN ?? fail("PARTYLINE_TOKEN を設定してくださ�
 const maxSessions = Number(MAX_SESSIONS ?? 8);
 if (!Number.isInteger(maxSessions) || maxSessions < 1) fail("MAX_SESSIONS は1以上の整数にしてください。");
 
-const store = openStore(join(STATE_DIRECTORY ?? join(homedir(), ".local/state/partyline-claude-code"), "state.json"));
+const stateDirectory = STATE_DIRECTORY ?? join(homedir(), ".local/state/partyline-claude-code");
+const store = openStore(join(stateDirectory, "state.json"));
 
 const partyline = connectPartyline({
   url,
@@ -40,6 +42,7 @@ const rooms = createRooms({
   // トークンは Claude Code に渡さない。渡す環境変数から除いてある。
   openSession: createSessionOpener({ cwd: CLAUDE_CWD ?? homedir(), executable: CLAUDE_PATH ?? join(homedir(), ".local/bin/claude"), env }),
   createTools: (roomId) => createTools(partyline, roomId),
+  saveAttachments: createAttachmentSaver(join(stateDirectory, "files"), partyline.download),
   maxSessions,
   log: console.log,
 });

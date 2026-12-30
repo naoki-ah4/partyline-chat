@@ -12,6 +12,7 @@ import { fail } from "../result";
 import { CreateRoomInput, OpenDmInput, UpdateRoomInput } from "../rooms/rooms";
 import { UpdateSettingsInput } from "../settings/settings";
 import { getWorkspace } from "../workspace";
+import { download, fileParam, upload, uploadQuery } from "./files";
 import { respond, respondError } from "./respond";
 import { validate } from "./validate";
 
@@ -103,6 +104,8 @@ export const human = new Hono<HumanEnv>()
   .patch("/api/settings", validate("json", changes(UpdateSettingsInput.entries)), async (c) =>
     respond(c, await getWorkspace(c.env).updateSettings(c.var.credential, c.req.valid("json"))),
   )
+  .post("/api/files", uploadQuery, upload)
+  .get("/api/files/:attachmentId", fileParam, download)
   .post("/api/dms", validate("json", OpenDmInput), async (c) => respond(c, await getWorkspace(c.env).openDm(c.var.credential, c.req.valid("json"))))
   // /api/pause と /api/resume は、全ルームに対する非常停止とその解除。
   .post("/api/pause", async (c) => respond(c, await getWorkspace(c.env).pause(c.var.credential, { roomId: null })))

@@ -10,6 +10,7 @@ const message = (id: string, { roomId = "r1", author = "a1" } = {}): MessageView
   audience: "room",
   body: id,
   mentions: [],
+  attachments: [],
 });
 const room = (id: string, joined = true): Room => ({ id, kind: "room", name: id, paused: false, archived: false, joined, joinedAfter: null, members: [], reading: joined ? { readUpTo: null, unread: 0, asOf: null } : null });
 const ids = (state: ChatState, roomId = "r1") => state.timelines[roomId]?.messages.map(({ id }) => id);

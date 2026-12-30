@@ -101,8 +101,9 @@ test("履歴は古い順で、書き手と宛先が付く", async () => {
       audience: "room",
       body: "@hermes 頼んだ",
       mentions: [{ id: hermes.id, handle: "hermes" }],
+      attachments: [],
     },
-    { id: second.id, roomId, author: { id: hermes.id, handle: "hermes" }, audience: "room", body: "了解", mentions: [] },
+    { id: second.id, roomId, author: { id: hermes.id, handle: "hermes" }, audience: "room", body: "了解", mentions: [], attachments: [] },
   ]);
 });
 
@@ -189,5 +190,5 @@ test("DM のエージェントの返事は、メンションがなくても人�
   const reply = await workspace.post(hermes.credential, { roomId: dm.roomId, body: "調べました" });
 
   expect(reply).toMatchObject({ ok: true, mentioned: [], suppressed: [] });
-  expect(await online.drain()).toMatchObject([{ message: { body: "調べました", mentions: [] } }]);
+  expect(await online.drain()).toMatchObject([{ message: { body: "調べました", mentions: [], attachments: [] } }]);
 });

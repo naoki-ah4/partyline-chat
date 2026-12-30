@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import * as v from "valibot";
+import { attach, attachmentsOf, canAttach } from "../attachments/attachments";
 import { Ulid } from "../db/ids";
 import type { Participant } from "../db/participants";
 import * as schema from "../db/schema";
@@ -9,7 +10,7 @@ import { fail, ok } from "../result";
 import { refillRoom, spend } from "../rooms/budget";
 import { isMember, joinedRoomIds } from "../rooms/membership";
 import { pickResponder } from "./handoff";
-import { BODY_MAX_LENGTH } from "./limits";
+import { ATTACHMENTS_PER_MESSAGE, BODY_MAX_LENGTH } from "./limits";
 import { expandMentions, parseMentions } from "./mentions";
 
 type Db = DrizzleSqliteDODatabase<typeof schema>;
@@ -21,7 +22,10 @@ const HISTORY_MAX_LIMIT = 200;
 
 export const PostInput = v.object({
   roomId: Ulid,
-  body: v.pipe(v.string(), v.maxLength(BODY_MAX_LENGTH), v.regex(/\S/)),
+  /** 空でもよいのは、添付があるときだけ。 */
+  body: v.pipe(v.string(), v.maxLength(BODY_MAX_LENGTH)),
+  /** 先にアップロードしておいた添付。自分が上げて、まだ投稿していないものだけ。 */
+  attachmentIds: v.optional(v.pipe(v.array(Ulid), v.maxLength(ATTACHMENTS_PER_MESSAGE), v.check((ids) => new Set(ids).size === ids.length))),
 });
 
 export const HistoryInput = v.object({
@@ -41,8 +45,9 @@ export const HistoryInput = v.object({
  * 該当しない `@名前` だけを書いたときは選ばない。誰かを呼んだつもりなので、届かなかったと伝えるだけにする。
  * エージェントが他のエージェントに届けられるのは、停止中でなく、予算が足りる分だけ。人間の発言は予算を戻す。
  */
-export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutput<typeof PostInput>, nextId: () => string, now: number) =>
+export const post = (db: Db, author: Participant, { roomId, body, attachmentIds = [] }: v.InferOutput<typeof PostInput>, nextId: () => string, now: number) =>
   db.transaction((tx) => {
+    if (!/\S/.test(body) && attachmentIds.length === 0) return fail("invalid");
     const room = tx.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
     if (!room) return fail("not_found");
 
@@ -53,6 +58,8 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
       .where(and(eq(schema.roomMembers.roomId, roomId), isNull(schema.participants.disabledAt)))
       .all();
     if (room.archivedAt !== null || !members.some((member) => member.id === author.id)) return fail("forbidden");
+    // 予算を使う前に確かめる。失敗を返しても、それまでに書いたものは戻らない。
+    if (!canAttach(tx, author, attachmentIds)) return fail("invalid");
 
     const parsed = parseMentions(body, new Map(members.map((member) => [member.handle, member.id])));
     const byId = new Map(members.map((member) => [member.id, member]));
@@ -86,6 +93,7 @@ export const post = (db: Db, author: Participant, { roomId, body }: v.InferOutpu
         .values(mentioned.slice(start, start + MENTIONS_PER_INSERT).map((participantId) => ({ participantId, messageId: id })))
         .run();
     }
+    attach(tx, id, attachmentIds);
 
     const named = (participantId: string) => ({ id: participantId, handle: byId.get(participantId)!.handle });
     return ok({
@@ -149,6 +157,8 @@ export const toViews = (db: Db, rows: Message[]) => {
     (mention) => mention.messageId,
   );
 
+  const attachmentsByMessage = attachmentsOf(db, rows.map((row) => row.id));
+
   return rows.map((row) => ({
     id: row.id,
     roomId: row.roomId,
@@ -156,6 +166,7 @@ export const toViews = (db: Db, rows: Message[]) => {
     audience: row.audience,
     body: expandMentions(row.body, handles),
     mentions: (mentionsByMessage.get(row.id) ?? []).map((mention) => named(mention.participantId)),
+    attachments: attachmentsByMessage.get(row.id) ?? [],
   }));
 };
 
